@@ -441,6 +441,15 @@
   margin: 1em 0;
   overflow-x: auto;
   padding: 8px;
+  transition: background 0.6s;
+}
+
+.browser .doc .code-block.was-copied pre {
+  background: #fffbe0;
+}
+
+.browser .doc .code-block:has(.copy.copied) pre {
+  background: #fff9c4;
 }
 
 .browser .doc code {

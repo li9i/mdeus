@@ -60,6 +60,7 @@ const VIM_IS_UP = 'Close vim first';
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 
 const controlsNode = document.querySelector('.controls');
+const copiedCode = new Set();
 const docNode = document.querySelector('.doc');
 const foldedAt = new Set();
 const framed = window.parent !== window;
@@ -359,13 +360,17 @@ function drawCopyButtons() {
     wrapper.className = 'code-block';
     pre.parentNode.insertBefore(wrapper, pre);
     wrapper.append(pre);
+    const key = JSON.stringify([doc.name, pre.textContent]);
+    wrapper.classList.toggle('was-copied', copiedCode.has(key));
     const button = document.createElement('button');
     button.className = 'copy';
     button.textContent = 'Copy';
     button.type = 'button';
-    button.addEventListener('click', () =>
-      copyText(pre.textContent, button, 'Copy')
-    );
+    button.addEventListener('click', () => {
+      copiedCode.add(key);
+      wrapper.classList.add('was-copied');
+      copyText(pre.textContent, button, 'Copy');
+    });
     wrapper.append(button);
   });
 }
