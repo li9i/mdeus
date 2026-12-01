@@ -216,13 +216,26 @@ function buildControls() {
     controlsNode.append(toggleButton('edit', 'Edit', editing, onEdit));
     lockEdit(framed);
   }
+  const secondRow = document.createElement('div');
+  secondRow.className = 'second-row';
+  if (doc.path) {
+    const copyPath = document.createElement('button');
+    copyPath.textContent = 'Copy path';
+    copyPath.title = 'Copy the path of this file';
+    copyPath.type = 'button';
+    copyPath.addEventListener('click', () =>
+      copyText(doc.path, copyPath, 'Copy path')
+    );
+    secondRow.append(copyPath);
+  }
   const keys = document.createElement('span');
   keys.className = 'keys';
   const hints = KEY_HINTS.map(
     ([letters, word]) => `<span><kbd>${letters}</kbd> ${word}</span>`
   );
   keys.innerHTML = `${hints.join('')}`;
-  controlsNode.append(keys);
+  secondRow.append(keys);
+  controlsNode.append(secondRow);
 }
 
 function blockText(block) {
@@ -414,25 +427,9 @@ function drawDocument() {
   });
   drawDiagrams();
   drawCopyButtons();
-  drawPathButton();
   drawTableBlocks();
   applyFolds();
   applyHighlights();
-}
-
-function drawPathButton() {
-  if (!doc.path) {
-    return;
-  }
-  const button = document.createElement('button');
-  button.className = 'copy-path';
-  button.textContent = doc.name;
-  button.title = 'Copy the path of this file';
-  button.type = 'button';
-  button.addEventListener('click', () =>
-    copyText(doc.path, button, doc.name)
-  );
-  docNode.querySelector('.meta').replaceChildren(button);
 }
 
 function drawTableBlocks() {
