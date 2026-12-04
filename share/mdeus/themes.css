@@ -37,15 +37,10 @@
 }
 
 .browser .controls .keys,
-.browser .controls .recent,
 .report .controls .keys,
-.report .controls .recent,
 :where(.github) .controls .keys,
-:where(.github) .controls .recent,
 .wikipedia .controls .keys,
-.wikipedia .controls .recent,
-.wikipedia-classic .controls .keys,
-.wikipedia-classic .controls .recent {
+.wikipedia-classic .controls .keys {
   position: relative;
 }
 
@@ -110,6 +105,32 @@
 .wikipedia-classic .keys-card td,
 .wikipedia-classic .recent-card td {
   padding: 0.15em 1em 0.15em 0;
+}
+
+.browser .recent-card,
+.report .recent-card,
+:where(.github) .recent-card,
+.wikipedia .recent-card,
+.wikipedia-classic .recent-card {
+  box-sizing: border-box;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.browser .recent-card td:first-child,
+.report .recent-card td:first-child,
+:where(.github) .recent-card td:first-child,
+.wikipedia .recent-card td:first-child,
+.wikipedia-classic .recent-card td:first-child {
+  white-space: nowrap;
+}
+
+.browser .recent-card td + td,
+.report .recent-card td + td,
+:where(.github) .recent-card td + td,
+.wikipedia .recent-card td + td,
+.wikipedia-classic .recent-card td + td {
+  overflow-wrap: anywhere;
 }
 
 .browser .controls kbd,
