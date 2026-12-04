@@ -14,6 +14,9 @@ Each thing that stores into the file writes only its own fields of its own
 document, since a reading in a browser and a reading with vim beside it know
 nothing of each other's settings.
 
+Apart from the settings, a second file keeps the documents read lately, newest
+first, each once, so that they can be listed and opened again.
+
 This is kept apart from the server that serves a reading and from the window
 that holds one, because both of them read it and neither is the other's
 business.
@@ -25,9 +28,11 @@ import uuid
 from pathlib import Path
 
 DEFAULT_SPLIT = 0.44
+HISTORY_LENGTH = 50
 MAX_SPLIT = 0.85
 MIN_SPLIT = 0.15
 STATE_PATH = Path.home() / '.config' / 'mdeus' / 'state.json'
+HISTORY_PATH = STATE_PATH.with_name('history.json')
 THEMES = ('browser', 'report', 'github', 'wikipedia', 'wikipedia-classic')
 
 
@@ -86,6 +91,21 @@ def load_highlights(document):
     return [kept for kept in map(as_highlight, stored) if kept]
 
 
+def load_history():
+    """Return the full paths of the documents read lately, newest first.
+
+    A missing or unreadable file, or one holding anything but a list, reads as
+    nothing read yet.
+    """
+    try:
+        stored = json.loads(HISTORY_PATH.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(stored, list):
+        return []
+    return [path for path in stored if isinstance(path, str)]
+
+
 def load_place(document):
     """Return where a document was last left in the page, or nothing.
 
@@ -136,6 +156,16 @@ def save_highlights(document, highlights):
     save_state(document, {'highlights': highlights})
 
 
+def save_history(document):
+    """Put a document first in the history, keeping it there once.
+
+    The oldest document falls off once there are more than the history holds.
+    """
+    path = str(document.resolve())
+    kept = [path, *(other for other in load_history() if other != path)]
+    write_whole(HISTORY_PATH, kept[:HISTORY_LENGTH])
+
+
 def save_place(document, place):
     """Store where a document was left, for its next reading to open at."""
     save_state(document, {'place': place})
@@ -156,14 +186,9 @@ def save_state(document, state):
     was scrolled to, and a reading with vim beside it stores where the divider
     was left.
     """
-    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    temp = STATE_PATH.with_name(f'{STATE_PATH.name}.{uuid.uuid4().hex}.tmp')
     documents = dict(stored_documents())
     documents[str(document)] = dict(document_state(document), **state)
-    temp.write_text(
-        json.dumps({'documents': documents}, indent=2) + '\n', encoding='utf-8'
-    )
-    temp.replace(STATE_PATH)
+    write_whole(STATE_PATH, {'documents': documents})
 
 
 def stored_documents():
@@ -179,3 +204,11 @@ def stored_state():
     except (OSError, ValueError):
         return {}
     return stored if isinstance(stored, dict) else {}
+
+
+def write_whole(path, stored):
+    """Write stored to path as JSON atomically, so it is never read half written."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(f'{path.name}.{uuid.uuid4().hex}.tmp')
+    temp.write_text(json.dumps(stored, indent=2) + '\n', encoding='utf-8')
+    temp.replace(path)

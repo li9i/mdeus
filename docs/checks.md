@@ -14,7 +14,7 @@ python3 test_window.py
 python3 test_claim.py
 ```
 
-Plain asserts in functions named `test_*`, no framework. They cover the renderer, the server and the printed copy, the parts of a reading's windows that need neither a window nor a vim, which are how the panes are laid out, how the session hears that vim is to go and how a reading is named on the title bar and the panel, what the link to vim settles before it sends anything, and the claim that keeps a document to one reading. Everything else about the browser, the windows and vim has no automated cover, which is what the list below is for.
+Plain asserts in functions named `test_*`, no framework. They cover the renderer, the server and the printed copy, the history of documents read, the parts of a reading's windows that need neither a window nor a vim, which are how the panes are laid out, how the session hears that vim is to go and how a reading is named on the title bar and the panel, what the link to vim settles before it sends anything, and the claim that keeps a document to one reading. Everything else about the browser, the windows and vim has no automated cover, which is what the list below is for.
 
 ## The manual check
 

@@ -261,27 +261,33 @@ def served_blocks(source):
     )['blocks']
 
 
-def served_comparison(arguments, home):
-    """Return what the page of a comparison started by the command is sent.
+def served(arguments, home, ask):
+    """Return what ask finds on the port of a reading started by the command.
 
     The command opens no window and stores into the home it is given, and it
-    is stopped once the page's document has been read.
+    is stopped once ask has returned.
     """
     reading = subprocess.Popen(
-        [sys.executable, str(COMMAND), '--tab', '--diff', *arguments],
+        [sys.executable, str(COMMAND), '--tab', *arguments],
         env=quiet_environment(home), stderr=subprocess.PIPE,
         stdout=subprocess.PIPE, text=True,
     )
     try:
         for line in reading.stdout:
             if line.strip().startswith('http://'):
-                return fetch_json(urlsplit(line.strip()).port, '/doc')[1]
+                return ask(urlsplit(line.strip()).port)
         raise AssertionError(
             f'{arguments} served nothing: {reading.stderr.read()}'
         )
     finally:
         reading.terminate()
         reading.wait(timeout=TIMEOUT)
+
+
+def served_comparison(arguments, home):
+    """Return what the page of a comparison started by the command is sent."""
+    return served(['--diff', *arguments], home,
+                  lambda port: fetch_json(port, '/doc')[1])
 
 
 def served_image(target):
@@ -1638,6 +1644,28 @@ def test_each_document_keeps_its_own_place():
         stop()
 
 
+def test_history_keeps_the_last_fifty_documents_once_each():
+    """The history holds each document once, newest first, and no more than fifty.
+
+    Fifty is the length the history was asked to keep.
+    """
+    base = Path(tempfile.mkdtemp(prefix='mdeus-test-')).resolve()
+    state.HISTORY_PATH = base / 'history.json'
+    try:
+        assert state.load_history() == [], state.load_history()
+        documents = [base / f'{number}.md' for number in range(51)]
+        for document in documents:
+            state.save_history(document)
+        state.save_history(documents[10])
+        wanted = [str(documents[10])] + [
+            str(document) for document in reversed(documents[1:])
+            if document != documents[10]
+        ][:49]
+        assert state.load_history() == wanted, state.load_history()
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def test_highlights_are_kept_per_document_and_read_back():
     """Highlights a reader made are served again, and only for their document.
 
@@ -2121,6 +2149,39 @@ def test_printing_a_document_that_is_not_text_is_refused():
         assert done.stdout == '', done.stdout
     finally:
         shutil.rmtree(tree, ignore_errors=True)
+
+
+def test_readings_are_listed_newest_first_and_nothing_else_is():
+    """mdeus --history lists the documents read, newest first, each once.
+
+    A printed copy and a comparison are not readings, so neither is listed.
+    """
+    home = Path(tempfile.mkdtemp(prefix='mdeus-test-home-')).resolve()
+    one, two, three = (home / name for name in ('one.md', 'two.md', 'three.md'))
+    for document in (one, two, three):
+        document.write_text('# Title\n', encoding='utf-8')
+
+    def history():
+        """Return what mdeus --history prints in the test's home."""
+        done = subprocess.run(
+            [sys.executable, str(COMMAND), '--history'], capture_output=True,
+            env=quiet_environment(home), text=True, timeout=TIMEOUT,
+        )
+        assert done.returncode == 0, (done.returncode, done.stderr)
+        return done.stdout
+
+    try:
+        assert history() == '', history()
+        for document in (one, two, one):
+            served([str(document)], home, lambda port: None)
+        subprocess.run(
+            [sys.executable, str(COMMAND), '--print', str(three)],
+            capture_output=True, env=quiet_environment(home), timeout=TIMEOUT,
+        )
+        served_comparison([str(two), str(three)], home)
+        assert history() == f'{one}\n{two}\n', history()
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
 
 
 def test_removed_file_gives_the_gone_reply_and_recovers():

@@ -21,7 +21,7 @@ git clone https://github.com/li9i/mdeus.git ~/mdeus
 
 - Installable in Ubuntu, or anything close enough to it.
 - The installer links five files into `~/.local` pointing back at the checkout. Nothing is copied anywhere, so `git pull` is the whole of updating it. It also adds one entry to your git settings, so that `git difftool -t mdeus` works. The tool git opens by default is left as it is.
-- `~/mdeus/uninstall.sh` takes the five links, that git entry and the settings a reading stored back out again. It leaves the checkout and the packages where they are.
+- `~/mdeus/uninstall.sh` takes the five links, that git entry, the settings a reading stored and the history of documents read back out again. It leaves the checkout and the packages where they are.
 - `~/.local/bin` has to be on your `PATH`. Ubuntu's stock `~/.profile` puts it there at login once the directory exists, so a fresh machine wants one log out and back in.
 
 ## Use
@@ -32,7 +32,10 @@ mdeus --edit notes.md       the same, with vim beside it from the start
 mdeus --tab notes.md        read it in a tab of your default browser
 mdeus --print notes.md      write one self contained HTML file, print its path
 mdeus --diff old.md new.md  show what changed from old.md to new.md on one page
+mdeus --history             print the documents you read lately, newest first
 ```
+
+`mdeus --history` prints the last fifty documents you read, one full path to a line, the latest at the top. A document you open again moves back to the top rather than being listed twice. A `--print` or a `--diff` is not a reading, so neither is listed.
 
 Only a document named `.md` or `.markdown` opens. Anything else is refused in one line: `mdeus: not a markdown document: run.py`.
 
