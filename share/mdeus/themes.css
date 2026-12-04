@@ -25,19 +25,15 @@
   z-index: 1;
 }
 
-.wikipedia-classic .controls .keys {
-  margin-bottom: calc(0.45em - 0.7rem);
-}
-
-.browser .controls .second-row,
-.report .controls .second-row,
-:where(.github) .controls .second-row,
-.wikipedia .controls .second-row,
-.wikipedia-classic .controls .second-row {
+.browser .controls .right-end,
+.report .controls .right-end,
+:where(.github) .controls .right-end,
+.wikipedia .controls .right-end,
+.wikipedia-classic .controls .right-end {
   align-items: center;
   display: flex;
-  flex-basis: 100%;
   gap: inherit;
+  margin-left: auto;
 }
 
 .browser .controls .keys,
@@ -45,17 +41,55 @@
 :where(.github) .controls .keys,
 .wikipedia .controls .keys,
 .wikipedia-classic .controls .keys {
-  align-self: flex-end;
-  font-size: smaller;
-  margin-left: auto;
+  position: relative;
 }
 
-.browser .controls .keys > span + span,
-.report .controls .keys > span + span,
-:where(.github) .controls .keys > span + span,
-.wikipedia .controls .keys > span + span,
-.wikipedia-classic .controls .keys > span + span {
-  margin-left: 1em;
+.browser .keys-card,
+.report .keys-card,
+:where(.github) .keys-card,
+.wikipedia .keys-card,
+.wikipedia-classic .keys-card {
+  background: #ffffff;
+  border: 1px solid;
+  padding: 0.6em 0.9em;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.browser .keys-card th,
+.report .keys-card th,
+:where(.github) .keys-card th,
+.wikipedia .keys-card th,
+.wikipedia-classic .keys-card th {
+  padding: 0.8em 0 0.3em;
+  text-align: left;
+}
+
+.browser .keys-card tr:first-child th,
+.report .keys-card tr:first-child th,
+:where(.github) .keys-card tr:first-child th,
+.wikipedia .keys-card tr:first-child th,
+.wikipedia-classic .keys-card tr:first-child th {
+  padding-top: 0;
+}
+
+.browser .keys-card table,
+.report .keys-card table,
+:where(.github) .keys-card table,
+.wikipedia .keys-card table,
+.wikipedia-classic .keys-card table {
+  border-collapse: collapse;
+}
+
+.browser .keys-card td,
+.report .keys-card td,
+:where(.github) .keys-card td,
+.wikipedia .keys-card td,
+.wikipedia-classic .keys-card td {
+  padding: 0.15em 1em 0.15em 0;
 }
 
 .browser .controls kbd,
@@ -358,9 +392,8 @@
   font-size: 0.85em;
 }
 
-.browser .controls .keys {
-  font-size: calc(0.85em / 1.2);
-  margin-bottom: calc(0.45em - 8px);
+.browser .keys-card {
+  border-color: #000000;
 }
 
 .browser .controls select,
@@ -539,8 +572,9 @@
   text-transform: uppercase;
 }
 
-.report .controls .keys {
-  margin-bottom: calc(0.45em - 0.9rem);
+.report .keys-card {
+  border-color: #141414;
+  color: #141414;
 }
 
 .report .controls select,
@@ -788,8 +822,10 @@
   padding: 0.8rem 0;
 }
 
-:where(.github) .controls .keys {
-  margin-bottom: calc(0.45em - 0.8rem);
+:where(.github) .keys-card {
+  background: var(--canvas, #ffffff);
+  border-color: var(--border, #d1d9e0);
+  border-radius: 6px;
 }
 
 :where(.github) .controls select,
@@ -1214,8 +1250,8 @@
   padding: 0.7rem 2rem;
 }
 
-.wikipedia .controls .keys {
-  margin-bottom: calc(0.45em - 0.7rem);
+.wikipedia .keys-card {
+  border-color: #a2a9b1;
 }
 
 .wikipedia .controls select,
@@ -1509,6 +1545,10 @@
   gap: 0.6em;
   margin: 0 -2rem 1.6rem;
   padding: 0.7rem 2rem;
+}
+
+.wikipedia-classic .keys-card {
+  border-color: #a2a9b1;
 }
 
 .wikipedia-classic .controls select,

@@ -5,15 +5,36 @@ const COPIED_MS = 1500;
 const DIAGRAM = 'pre > code.language-mermaid:not(.diff *)';
 const GLIDE_MS_PER_LINE = 30;
 const GLIDES = { j: 1, k: -1 };
-const KEY_HINTS = [
-  ['j/k', 'line'],
-  ['d/u', 'half'],
-  ['f/b', 'page'],
-  ['gg/G', 'ends'],
-  ['h', 'highlight'],
-];
 const HIGHLIGHT_KEY = 'h';
 const HIGHLIGHT_SKIPPED = 'button, svg, .diagram';
+const KEY_GROUPS = [
+  [
+    'Move',
+    [
+      ['j/k', 'down or up a line, held to glide'],
+      ['d/u', 'down or up half a window'],
+      ['f/b', 'down or up a whole window'],
+      ['gg/G', 'to the top or the end'],
+    ],
+  ],
+  [
+    'Marks',
+    [
+      ['m a', 'mark this place as a'],
+      ["' a", 'back to mark a'],
+    ],
+  ],
+  [
+    'Other',
+    [
+      ['h', 'highlight the selected words'],
+      [':vs', 'split the page side by side'],
+      [':sp', 'split the page one above the other'],
+      ['alt arrow', 'move the keyboard to the other half'],
+      ['esc', 'close a menu or the command line'],
+    ],
+  ],
+];
 const LINE_PX = 40;
 const MARK_KEYS = ["'", '`', 'm'];
 const MARK_LETTER = /^[a-z]$/;
@@ -216,8 +237,8 @@ function buildControls() {
     controlsNode.append(toggleButton('edit', 'Edit', editing, onEdit));
     lockEdit(framed);
   }
-  const secondRow = document.createElement('div');
-  secondRow.className = 'second-row';
+  const rightEnd = document.createElement('span');
+  rightEnd.className = 'right-end';
   if (doc.path) {
     const copyPath = document.createElement('button');
     copyPath.textContent = 'Copy path';
@@ -226,16 +247,19 @@ function buildControls() {
     copyPath.addEventListener('click', () =>
       copyText(doc.path, copyPath, 'Copy path')
     );
-    secondRow.append(copyPath);
+    rightEnd.append(copyPath);
   }
   const keys = document.createElement('span');
   keys.className = 'keys';
-  const hints = KEY_HINTS.map(
-    ([letters, word]) => `<span><kbd>${letters}</kbd> ${word}</span>`
-  );
-  keys.innerHTML = `${hints.join('')}`;
-  secondRow.append(keys);
-  controlsNode.append(secondRow);
+  const keysButton = document.createElement('button');
+  keysButton.id = 'keys';
+  keysButton.textContent = 'Keys';
+  keysButton.title = 'Show the keys of this page';
+  keysButton.type = 'button';
+  keysButton.addEventListener('click', onKeys);
+  keys.append(keysButton);
+  rightEnd.append(keys);
+  controlsNode.append(rightEnd);
 }
 
 function blockText(block) {
@@ -604,6 +628,28 @@ function keptPlace() {
   return place.name === doc.name ? place : null;
 }
 
+function keysCard() {
+  const buttons = Object.entries(SHORTCUTS)
+    .map(([letter, id]) => [letter, document.getElementById(id)])
+    .filter(([, button]) => button)
+    .map(([letter, button]) => [letter, button.textContent]);
+  const groups = [['Buttons', buttons], ...KEY_GROUPS];
+  const card = document.createElement('div');
+  card.className = 'keys-card';
+  const rows = groups.map(
+    ([title, keys]) =>
+      `<tr><th colspan="2">${title}</th></tr>` +
+      keys
+        .map(
+          ([letters, word]) =>
+            `<tr><td><kbd>${esc(letters)}</kbd></td><td>${word}</td></tr>`
+        )
+        .join('')
+  );
+  card.innerHTML = `<table>${rows.join('')}</table>`;
+  return card;
+}
+
 async function landOn(mark) {
   const turn = ++landings;
   settling = false;
@@ -818,6 +864,15 @@ function onKeyUp(event) {
   }
 }
 
+function onKeys(event) {
+  const open = menu && menu.classList.contains('keys-card');
+  closeMenu();
+  if (!open) {
+    menu = keysCard();
+    event.currentTarget.after(menu);
+  }
+}
+
 function onMenu(event) {
   const figure = event.target.closest('.diagram');
   if (!figure) {
@@ -874,7 +929,11 @@ function onPaneMessage(event) {
 }
 
 function onPointerDown(event) {
-  if (menu && !menu.contains(event.target)) {
+  if (
+    menu &&
+    !menu.contains(event.target) &&
+    !event.target.closest('#keys')
+  ) {
     closeMenu();
   }
 }
