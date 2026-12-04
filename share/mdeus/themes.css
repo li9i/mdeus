@@ -115,6 +115,7 @@
   box-sizing: border-box;
   max-width: 100%;
   white-space: normal;
+  text-transform: none;
 }
 
 .browser .recent-card td:first-child,
@@ -131,6 +132,62 @@
 .wikipedia .recent-card td + td,
 .wikipedia-classic .recent-card td + td {
   overflow-wrap: anywhere;
+}
+
+.browser .controls .recent > button::after,
+.browser .controls .keys > button::after,
+.report .controls .recent > button::after,
+.report .controls .keys > button::after,
+:where(.github) .controls .recent > button::after,
+:where(.github) .controls .keys > button::after,
+.wikipedia .controls .recent > button::after,
+.wikipedia .controls .keys > button::after,
+.wikipedia-classic .controls .recent > button::after,
+.wikipedia-classic .controls .keys > button::after {
+  border-left: 0.3em solid transparent;
+  border-right: 0.3em solid transparent;
+  border-top: 0.35em solid currentColor;
+  content: '';
+  display: inline-block;
+  margin-left: 0.4em;
+  vertical-align: middle;
+}
+
+.browser .controls .recent-card button,
+.report .controls .recent-card button,
+:where(.github) .controls .recent-card button,
+.wikipedia .controls .recent-card button,
+.wikipedia-classic .controls .recent-card button {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  cursor: pointer;
+  font: inherit;
+  letter-spacing: inherit;
+  padding: 0;
+  text-decoration: underline;
+  text-transform: none;
+}
+
+.browser .controls .recent-card button {
+  color: #0000ee;
+}
+
+.report .controls .recent-card button {
+  color: #141414;
+}
+
+:where(.github) .controls .recent-card button {
+  color: var(--accent, #0969da);
+}
+
+.wikipedia .controls .recent-card button {
+  color: #3366cc;
+}
+
+.wikipedia-classic .controls .recent-card button {
+  color: #0645ad;
 }
 
 .browser .controls kbd,
