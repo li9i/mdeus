@@ -962,6 +962,7 @@ async function onRecent(event) {
     const response = await fetch('/api/recent');
     menu = recentCard((await response.json()).documents);
     button.after(menu);
+    placeRecent(menu);
   }
 }
 
@@ -1069,6 +1070,22 @@ async function openPanes(way) {
 function placeNow() {
   const mark = doc && !doc.gone && !settling && !panes ? anchor() : null;
   return mark ? { name: doc.name, start: mark.start, top: mark.top } : null;
+}
+
+function placeRecent(card) {
+  const gap = parseFloat(getComputedStyle(controlsNode).columnGap);
+  const row = controlsNode.getBoundingClientRect();
+  const room = document.documentElement.clientWidth - row.right - 2 * gap;
+  const height = card.getBoundingClientRect().height;
+  card.classList.add('aside');
+  card.style.left = `${row.width + gap}px`;
+  card.style.maxWidth = `${room}px`;
+  const box = card.getBoundingClientRect();
+  if (box.width > room || box.height > height) {
+    card.classList.remove('aside');
+    card.style.left = '';
+    card.style.maxWidth = '';
+  }
 }
 
 async function pngBlob(svg) {

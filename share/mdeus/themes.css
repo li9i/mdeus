@@ -134,6 +134,15 @@
   overflow-wrap: anywhere;
 }
 
+.browser .recent-card.aside,
+.report .recent-card.aside,
+:where(.github) .recent-card.aside,
+.wikipedia .recent-card.aside,
+.wikipedia-classic .recent-card.aside {
+  right: auto;
+  width: max-content;
+}
+
 .browser .controls .recent > button::after,
 .browser .controls .keys > button::after,
 .report .controls .recent > button::after,
