@@ -248,6 +248,16 @@ function buildControls() {
       copyText(doc.path, copyPath, 'Copy path')
     );
     rightEnd.append(copyPath);
+    const recent = document.createElement('span');
+    recent.className = 'recent';
+    const recentButton = document.createElement('button');
+    recentButton.id = 'recent';
+    recentButton.textContent = 'Recent';
+    recentButton.title = 'Show the documents read lately';
+    recentButton.type = 'button';
+    recentButton.addEventListener('click', onRecent);
+    recent.append(recentButton);
+    rightEnd.append(recent);
   }
   const keys = document.createElement('span');
   keys.className = 'keys';
@@ -932,7 +942,7 @@ function onPointerDown(event) {
   if (
     menu &&
     !menu.contains(event.target) &&
-    !event.target.closest('#keys')
+    !event.target.closest('#keys, #recent')
   ) {
     closeMenu();
   }
@@ -941,6 +951,17 @@ function onPointerDown(event) {
 function onPop(event) {
   if (event.state && event.state.path !== doc.name) {
     follow(event.state.path, false);
+  }
+}
+
+async function onRecent(event) {
+  const button = event.currentTarget;
+  const open = menu && menu.classList.contains('recent-card');
+  closeMenu();
+  if (!open) {
+    const response = await fetch('/api/recent');
+    menu = recentCard((await response.json()).documents);
+    button.after(menu);
   }
 }
 
@@ -1083,6 +1104,34 @@ async function portableSvg(source) {
   svg.setAttribute('width', svg.viewBox.baseVal.width);
   svg.setAttributeNS(XML_NS, 'xml:space', 'preserve');
   return svgText(svg);
+}
+
+function recentCard(documents) {
+  const card = document.createElement('div');
+  card.className = 'recent-card';
+  const table = document.createElement('table');
+  documents
+    .filter((path) => path !== doc.path)
+    .forEach((path) => {
+      const cut = path.lastIndexOf('/');
+      const open = document.createElement('button');
+      open.textContent = path.slice(cut + 1);
+      open.title = path;
+      open.type = 'button';
+      open.addEventListener('click', () => {
+        closeMenu();
+        fetch('/api/open', {
+          body: JSON.stringify({ path }),
+          headers: { 'Content-Type': 'application/json' },
+          method: 'POST',
+        });
+      });
+      const row = table.insertRow();
+      row.insertCell().append(open);
+      row.insertCell().textContent = path.slice(0, cut);
+    });
+  card.append(table.rows.length ? table : 'Nothing else read lately');
+  return card;
 }
 
 async function renderDiagram(source) {

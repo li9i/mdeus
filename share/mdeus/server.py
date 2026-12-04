@@ -48,6 +48,7 @@ import os
 import re
 import select
 import string
+import subprocess
 import sys
 import threading
 import time
@@ -60,8 +61,8 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 import vimlink
 from render import render_diff, render_document
 from state import (
-    THEMES, as_highlight, as_place, load_highlights, load_place, load_state,
-    save_highlights, save_place, save_state,
+    THEMES, as_highlight, as_place, load_highlights, load_history, load_place,
+    load_state, save_highlights, save_place, save_state,
 )
 
 ASSET_DIR = Path(__file__).resolve().parent
@@ -75,6 +76,7 @@ ICON_SIZE = 128
 MARKS = tuple(string.ascii_lowercase)
 MAX_BODY = 256 * 1024
 NAME = 'mdeus'
+READ_COMMAND = (sys.executable, str(ASSET_DIR.parents[1] / 'bin' / NAME))
 RETURN_GRACE = 1
 TASK_ITEM = re.compile(r'([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])\]')
 TELL_TICK = 0.05
@@ -287,6 +289,18 @@ def wanted_place(root, body):
     if document is None or place is None:
         raise ValueError('no place')
     return document, place
+
+
+def wanted_recent(body):
+    """Return the document a request asks to open, or raise ValueError.
+
+    Only a document the history holds is opened, so nothing else on the
+    machine can have a reading started on a file of its choosing.
+    """
+    path = body.get('path')
+    if path not in load_history():
+        raise ValueError('not read lately')
+    return path
 
 
 def wanted_share(body):
@@ -522,6 +536,8 @@ class ReadingHandler(BaseHTTPRequestHandler):
             })
         elif path == '/api/mark':
             self.send_mark(parse_qs(parts.query))
+        elif path == '/api/recent':
+            self.send_json({'documents': load_history()})
         elif path.startswith('/assets/'):
             self.send_from(ASSET_DIR, unquote(path[len('/assets/') :]))
         elif path == '/doc':
@@ -567,6 +583,13 @@ class ReadingHandler(BaseHTTPRequestHandler):
                 document, place = wanted_place(self.reading.root, body)
                 self.reading.marks[document, wanted_letter(body)] = place
                 self.send_json(place)
+            elif self.path == '/api/open':
+                subprocess.Popen(
+                    [*READ_COMMAND, wanted_recent(body)],
+                    start_new_session=True, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                self.send_json({'ok': True})
             elif self.path == '/api/pane':
                 self.send_json({'url': open_pane(self.reading)})
             elif self.path == '/api/place':

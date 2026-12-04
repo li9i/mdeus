@@ -37,18 +37,28 @@
 }
 
 .browser .controls .keys,
+.browser .controls .recent,
 .report .controls .keys,
+.report .controls .recent,
 :where(.github) .controls .keys,
+:where(.github) .controls .recent,
 .wikipedia .controls .keys,
-.wikipedia-classic .controls .keys {
+.wikipedia .controls .recent,
+.wikipedia-classic .controls .keys,
+.wikipedia-classic .controls .recent {
   position: relative;
 }
 
 .browser .keys-card,
+.browser .recent-card,
 .report .keys-card,
+.report .recent-card,
 :where(.github) .keys-card,
+:where(.github) .recent-card,
 .wikipedia .keys-card,
-.wikipedia-classic .keys-card {
+.wikipedia .recent-card,
+.wikipedia-classic .keys-card,
+.wikipedia-classic .recent-card {
   background: #ffffff;
   border: 1px solid;
   padding: 0.6em 0.9em;
@@ -77,18 +87,28 @@
 }
 
 .browser .keys-card table,
+.browser .recent-card table,
 .report .keys-card table,
+.report .recent-card table,
 :where(.github) .keys-card table,
+:where(.github) .recent-card table,
 .wikipedia .keys-card table,
-.wikipedia-classic .keys-card table {
+.wikipedia .recent-card table,
+.wikipedia-classic .keys-card table,
+.wikipedia-classic .recent-card table {
   border-collapse: collapse;
 }
 
 .browser .keys-card td,
+.browser .recent-card td,
 .report .keys-card td,
+.report .recent-card td,
 :where(.github) .keys-card td,
+:where(.github) .recent-card td,
 .wikipedia .keys-card td,
-.wikipedia-classic .keys-card td {
+.wikipedia .recent-card td,
+.wikipedia-classic .keys-card td,
+.wikipedia-classic .recent-card td {
   padding: 0.15em 1em 0.15em 0;
 }
 
@@ -392,7 +412,8 @@
   font-size: 0.85em;
 }
 
-.browser .keys-card {
+.browser .keys-card,
+.browser .recent-card {
   border-color: #000000;
 }
 
@@ -572,7 +593,8 @@
   text-transform: uppercase;
 }
 
-.report .keys-card {
+.report .keys-card,
+.report .recent-card {
   border-color: #141414;
   color: #141414;
 }
@@ -822,7 +844,8 @@
   padding: 0.8rem 0;
 }
 
-:where(.github) .keys-card {
+:where(.github) .keys-card,
+:where(.github) .recent-card {
   background: var(--canvas, #ffffff);
   border-color: var(--border, #d1d9e0);
   border-radius: 6px;
@@ -1250,7 +1273,8 @@
   padding: 0.7rem 2rem;
 }
 
-.wikipedia .keys-card {
+.wikipedia .keys-card,
+.wikipedia .recent-card {
   border-color: #a2a9b1;
 }
 
@@ -1547,7 +1571,8 @@
   padding: 0.7rem 2rem;
 }
 
-.wikipedia-classic .keys-card {
+.wikipedia-classic .keys-card,
+.wikipedia-classic .recent-card {
   border-color: #a2a9b1;
 }
 

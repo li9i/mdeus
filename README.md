@@ -35,7 +35,7 @@ mdeus --diff old.md new.md  show what changed from old.md to new.md on one page
 mdeus --history             print the documents you read lately, newest first
 ```
 
-`mdeus --history` prints the last fifty documents you read, one full path to a line, the latest at the top. A document you open again moves back to the top rather than being listed twice. A `--print` or a `--diff` is not a reading, so neither is listed.
+`mdeus --history` prints the last fifty documents you read, one full path to a line, the latest at the top. A document you open again moves back to the top rather than being listed twice. A `--print` or a `--diff` is not a reading, so neither is listed. The `Recent` button at the top of a page lists the same documents, and a click on one opens it in a window of its own.
 
 Only a document named `.md` or `.markdown` opens. Anything else is refused in one line: `mdeus: not a markdown document: run.py`.
 

@@ -378,8 +378,8 @@ def start_pane(port):
 def start_reading(compared=False, editable=False, editing=False, title=None):
     """Serve a fixture tree on a free port and return its root, port, reading and a stop call.
 
-    The state path is redirected here rather than in each test, so that no test
-    can reach the real state file however it is written.
+    The state and history paths are redirected here rather than in each test,
+    so that no test can reach the real files however it is written.
 
     A reading put into the editing state answers the routes that speak to vim.
     No vim answers to the name here, so only the routes that record something
@@ -392,6 +392,7 @@ def start_reading(compared=False, editable=False, editing=False, title=None):
     """
     base = Path(tempfile.mkdtemp(prefix='mdeus-test-')).resolve()
     state.STATE_PATH = base / 'state.json'
+    state.HISTORY_PATH = base / 'history.json'
     root = base / 'tree'
     (root / 'images').mkdir(parents=True)
     (root / 'notes').mkdir()
@@ -2182,6 +2183,46 @@ def test_readings_are_listed_newest_first_and_nothing_else_is():
         assert history() == f'{one}\n{two}\n', history()
     finally:
         shutil.rmtree(home, ignore_errors=True)
+
+
+def test_recent_lists_the_history_and_opens_only_what_it_lists():
+    """The page is told the history, and may open a reading of a document in it.
+
+    A document the history does not hold is refused, so the route starts
+    nothing that was not read before. A stand in is put over the command, which
+    writes down the document it was asked to read and opens no window.
+    """
+    root, port, reading, stop = start_reading()
+    asked = root.parent / 'asked'
+    command = server.READ_COMMAND
+    server.READ_COMMAND = (
+        sys.executable, '-c',
+        'import sys; open(sys.argv[1], "w").write(sys.argv[2])', str(asked),
+    )
+    other = root / 'notes' / 'other.md'
+    try:
+        state.save_history(root / 'start.md')
+        state.save_history(other)
+        status, recent = fetch_json(port, '/api/recent')
+        assert status == 200, status
+        assert recent == {'documents': [str(other), str(root / 'start.md')]}, (
+            recent
+        )
+        status, reply = fetch_json(port, '/api/open', 'POST',
+                                   {'path': str(root / 'tasks.md')})
+        assert status == 400, status
+        assert reply == {'error': 'not read lately'}, reply
+        status, reply = fetch_json(port, '/api/open', 'POST',
+                                   {'path': str(other)})
+        assert (status, reply) == (200, {'ok': True}), (status, reply)
+        for _ in range(int(TIMEOUT / 0.02)):
+            if asked.exists() and asked.read_text(encoding='utf-8'):
+                break
+            time.sleep(0.02)
+        assert asked.read_text(encoding='utf-8') == str(other), 'not opened'
+    finally:
+        server.READ_COMMAND = command
+        stop()
 
 
 def test_removed_file_gives_the_gone_reply_and_recovers():
