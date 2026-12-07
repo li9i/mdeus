@@ -473,8 +473,8 @@ def test_a_body_the_page_could_not_have_sent_is_refused():
     """
     root, port, reading, stop = start_reading(editable=True)
     try:
-        for path in ('/api/edit', '/api/highlights', '/api/place',
-                     '/api/state', '/api/tick'):
+        for path in ('/api/copied', '/api/edit', '/api/highlights',
+                     '/api/place', '/api/state', '/api/tick'):
             for body in (b'[1, 2, 3]', b'"words"', b'3', b'true', b'null',
                          b'[' * 2000 + b']' * 2000):
                 status, _, _ = fetch(port, path, 'POST', body)
@@ -1665,6 +1665,76 @@ def test_history_keeps_the_last_fifty_documents_once_each():
         assert state.load_history() == wanted, state.load_history()
     finally:
         shutil.rmtree(base, ignore_errors=True)
+
+
+def test_copied_fences_are_kept_per_document_and_read_back():
+    """Fences a reader copied are served again, and only for their document.
+
+    A copied fence is kept as the SHA-256 of its text. The page names the
+    document, as it does with a place, and the fences sit beside the
+    highlights without putting them out.
+    """
+    root, port, reading, stop = start_reading()
+    to_other = '/doc?' + urlencode({'path': 'notes/other.md'})
+    pick = {'start': 3, 'from': 4, 'to': 9, 'text': 'quick'}
+    fence = hashlib.sha256(b'make install\n').hexdigest()
+
+    def keep(name, copied):
+        """Keep copied fences the way the page keeps them, and return the reply."""
+        body = {'name': name, 'copied': copied}
+        return fetch_json(port, '/api/copied', 'POST', body)
+
+    try:
+        assert fetch_json(port, '/doc')[1]['copied'] == []
+        fetch_json(port, '/api/highlights', 'POST',
+                   {'name': 'start.md', 'highlights': [pick]})
+        status, reply = keep('start.md', [fence])
+        assert (status, reply) == (200, [fence]), (status, reply)
+        doc = fetch_json(port, '/doc')[1]
+        assert doc['copied'] == [fence], doc['copied']
+        assert doc['highlights'] == [pick], doc['highlights']
+        assert fetch_json(port, to_other)[1]['copied'] == []
+        keep('start.md', [])
+        assert fetch_json(port, '/doc')[1]['copied'] == []
+    finally:
+        stop()
+
+
+def test_copied_fences_the_page_could_not_have_made_are_refused():
+    """A copied fence naming no document in the tree, or no fingerprint, is not stored.
+
+    Fences read back from the file are held to the same terms, so a hand
+    written entry that is not a fingerprint is left out of the reply, and the
+    ones beside it are kept.
+    """
+    root, port, reading, stop = start_reading()
+    fence = hashlib.sha256(b'make install\n').hexdigest()
+    try:
+        for body in (
+            {'name': 'escape.md', 'copied': [fence]},
+            {'name': 'missing.md', 'copied': [fence]},
+            {'copied': [fence]},
+            {'name': 'start.md'},
+            {'name': 'start.md', 'copied': fence},
+            {'name': 'start.md', 'copied': ['']},
+            {'name': 'start.md', 'copied': [3]},
+            {'name': 'start.md', 'copied': ['make install\n']},
+            {'name': 'start.md', 'copied': [fence.upper()]},
+            {'name': 'start.md', 'copied': [fence[:-1]]},
+        ):
+            status, reply = fetch_json(port, '/api/copied', 'POST', body)
+            assert status == 400, (body, status)
+        assert not state.STATE_PATH.exists(), state.STATE_PATH
+        entry = '{"documents": {"%s": {"copied": %%s}}}' % (root / 'start.md')
+        for stored in ('"make"', '[3]', '[""]', '["make install"]'):
+            state.STATE_PATH.write_text(entry % stored, encoding='utf-8')
+            status, doc = fetch_json(port, '/doc')
+            assert (status, doc['copied']) == (200, []), (stored, doc)
+        state.STATE_PATH.write_text(
+            entry % '[3, "%s"]' % fence, encoding='utf-8')
+        assert fetch_json(port, '/doc')[1]['copied'] == [fence]
+    finally:
+        stop()
 
 
 def test_highlights_are_kept_per_document_and_read_back():

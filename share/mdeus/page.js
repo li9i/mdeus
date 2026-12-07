@@ -408,7 +408,13 @@ function drawCopyButtons() {
     pre.parentNode.insertBefore(wrapper, pre);
     wrapper.append(pre);
     const key = JSON.stringify([doc.name, pre.textContent]);
+    const shown = doc;
     wrapper.classList.toggle('was-copied', copiedCode.has(key));
+    fingerprint(pre.textContent).then((print) => {
+      if (shown.copied.includes(print)) {
+        wrapper.classList.add('was-copied');
+      }
+    });
     const button = document.createElement('button');
     button.className = 'copy';
     button.textContent = 'Copy';
@@ -417,6 +423,14 @@ function drawCopyButtons() {
       copiedCode.add(key);
       wrapper.classList.add('was-copied');
       copyText(pre.textContent, button, 'Copy');
+      if (!shown.diff) {
+        fingerprint(pre.textContent).then((print) => {
+          if (!shown.copied.includes(print)) {
+            shown.copied.push(print);
+            saveCopied(shown);
+          }
+        });
+      }
     });
     wrapper.append(button);
   });
@@ -482,6 +496,14 @@ function drawn() {
 function esc(text) {
   const replacements = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
   return String(text).replace(/[&<>"]/g, (character) => replacements[character]);
+}
+
+async function fingerprint(text) {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('');
 }
 
 function findHighlight(highlight) {
@@ -1219,6 +1241,14 @@ async function saveDiagram(figure, save) {
   const writable = await handle.createWritable();
   await writable.write(blob);
   await writable.close();
+}
+
+function saveCopied(shown) {
+  fetch('/api/copied', {
+    body: JSON.stringify({ copied: shown.copied, name: shown.name }),
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+  }).catch(() => {});
 }
 
 function saveHighlights() {

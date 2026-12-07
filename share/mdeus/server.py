@@ -61,8 +61,9 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 import vimlink
 from render import render_diff, render_document
 from state import (
-    THEMES, as_highlight, as_place, load_highlights, load_history, load_place,
-    load_state, save_highlights, save_place, save_state,
+    THEMES, as_copied, as_highlight, as_place, load_copied, load_highlights,
+    load_history, load_place, load_state, save_copied, save_highlights,
+    save_place, save_state,
 )
 
 ASSET_DIR = Path(__file__).resolve().parent
@@ -239,6 +240,23 @@ def wanted_block(body):
         )
     except (KeyError, TypeError) as error:
         raise ValueError('no block') from error
+
+
+def wanted_copied(root, body):
+    """Return the document copied fences are for, and their fingerprints, or raise ValueError.
+
+    The page names the document along with the fences, for the reason it does
+    with a place. One entry that is not a fingerprint refuses them all, since
+    the page only ever sends back fingerprints it made.
+    """
+    document = resolve_inside(root, str(body.get('name', '')))
+    sent = body.get('copied')
+    if document is None or not isinstance(sent, list):
+        raise ValueError('no copied')
+    copied = [as_copied(raw) for raw in sent]
+    if not all(copied):
+        raise ValueError('no fingerprint')
+    return document, copied
 
 
 def wanted_highlights(root, body):
@@ -562,6 +580,10 @@ class ReadingHandler(BaseHTTPRequestHandler):
                     self.reading.clicks += 1
                     self.reading.word, self.reading.earlier = wanted_word(body)
                 self.send_json({'ok': True})
+            elif self.path == '/api/copied':
+                document, copied = wanted_copied(self.reading.root, body)
+                save_copied(document, copied)
+                self.send_json(copied)
             elif self.path == '/api/drawn':
                 self.reading.drawn.set()
                 self.send_json({'ok': True})
@@ -845,7 +867,7 @@ class ReadingHandler(BaseHTTPRequestHandler):
         if versions:
             rendered = render_diff(*sources, image_src=self.image_src)
             return dict(
-                common, blocks=rendered['blocks'], diff=True,
+                common, blocks=rendered['blocks'], copied=[], diff=True,
                 highlights=[], outline=rendered['outline'],
             )
         rendered = render_document(
@@ -855,6 +877,7 @@ class ReadingHandler(BaseHTTPRequestHandler):
         return dict(
             common,
             blocks=rendered['blocks'],
+            copied=load_copied(self.reading.current),
             highlights=load_highlights(self.reading.current),
             outline=rendered['outline'],
             place=load_place(self.reading.current),

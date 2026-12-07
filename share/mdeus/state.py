@@ -24,10 +24,12 @@ business.
 
 import json
 import math
+import re
 import uuid
 from pathlib import Path
 
 DEFAULT_SPLIT = 0.44
+FINGERPRINT = re.compile('[0-9a-f]{64}')
 HISTORY_LENGTH = 50
 MAX_SPLIT = 0.85
 MIN_SPLIT = 0.15
@@ -67,6 +69,15 @@ def as_highlight(raw):
     return {'from': begin, 'start': start, 'text': text, 'to': end}
 
 
+def as_copied(raw):
+    """Return a copied fence as the page keeps one, or nothing where raw is not one.
+
+    A copied fence is kept as the SHA-256 of its text, written as 64 lower
+    case hex digits, so the text itself never reaches the file.
+    """
+    return raw if isinstance(raw, str) and FINGERPRINT.fullmatch(raw) else None
+
+
 def document_state(document):
     """Return what the file holds for one document, or nothing usable.
 
@@ -77,6 +88,18 @@ def document_state(document):
     """
     stored = stored_documents().get(str(document))
     return stored if isinstance(stored, dict) else {}
+
+
+def load_copied(document):
+    """Return the fingerprint of every fence copied in a document, leaving out any unusable one.
+
+    Nothing kept, or a field that is not a list, reads as nothing copied, the
+    way a first reading opens.
+    """
+    stored = document_state(document).get('copied')
+    if not isinstance(stored, list):
+        return []
+    return [kept for kept in map(as_copied, stored) if kept]
 
 
 def load_highlights(document):
@@ -149,6 +172,11 @@ def load_state(document):
             'wide': bool(stored.get('wide')),
         }
     return {'contents': False, 'middle': False, 'theme': 'browser', 'wide': False}
+
+
+def save_copied(document, copied):
+    """Store the fingerprint of every fence copied in a document, for its next reading to mark."""
+    save_state(document, {'copied': copied})
 
 
 def save_highlights(document, highlights):
