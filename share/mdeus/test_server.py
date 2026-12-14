@@ -2255,6 +2255,39 @@ def test_readings_are_listed_newest_first_and_nothing_else_is():
         shutil.rmtree(home, ignore_errors=True)
 
 
+def test_no_document_serves_the_history_as_a_list_to_open_from():
+    """mdeus with no document serves the history as a list, newest first.
+
+    The list is no reading, so it cannot be edited and it does not go into the
+    history itself. Its look is kept under the name of the command. --edit and
+    --print still need a document, as before.
+    """
+    home = Path(tempfile.mkdtemp(prefix='mdeus-test-home-')).resolve()
+    one, two = home / 'one.md', home / 'two.md'
+    for document in (one, two):
+        document.write_text('# Title\n', encoding='utf-8')
+    try:
+        for document in (one, two):
+            served([str(document)], home, lambda port: None)
+        doc = served([], home, lambda port: fetch_json(port, '/doc')[1])
+        assert doc['recent'] == [str(two), str(one)], doc
+        assert (doc['editable'], doc['path']) == (False, 'mdeus'), doc
+        history = subprocess.run(
+            [sys.executable, str(COMMAND), '--history'], capture_output=True,
+            env=quiet_environment(home), text=True, timeout=TIMEOUT,
+        )
+        assert history.stdout == f'{two}\n{one}\n', history.stdout
+        for option in ('--edit', '--print'):
+            refused = subprocess.run(
+                [sys.executable, str(COMMAND), option], capture_output=True,
+                env=quiet_environment(home), text=True, timeout=TIMEOUT,
+            )
+            assert refused.returncode == 2, (option, refused.returncode)
+            assert 'required: document' in refused.stderr, refused.stderr
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
 def test_recent_lists_the_history_and_opens_only_what_it_lists():
     """The page is told the history, and may open a reading of a document in it.
 

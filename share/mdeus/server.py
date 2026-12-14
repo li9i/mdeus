@@ -40,6 +40,11 @@ with the newer, and draws it again whenever either is written. Such a reading
 is read only: no box in it can be pressed, whatever document a link takes it
 to, and the place the comparison is scrolled to is not kept, since its blocks
 are not the blocks the document is read in.
+
+A reading can be opened on the history as well, which is the page mdeus shows
+when it is given no document. The page is then sent the history as a list
+rather than the file drawn as a document, and drawn again whenever a reading
+anywhere writes the history.
 """
 
 import json
@@ -175,11 +180,12 @@ def serve(server, reading):
     reading.asked.set()
 
 
-def start(document, servername, editable=False, versions=None, title=None):
+def start(document, servername, editable=False, versions=None, title=None,
+          recent=False):
     """Bind a reading and return it, its server, and the address it landed on."""
     reading = Reading(
         document, servername, editable=editable, versions=versions,
-        title=title,
+        title=title, recent=recent,
     )
     bound = build_server(reading)
     return bound, reading, f'http://{HOST}:{bound.server_port}'
@@ -417,10 +423,13 @@ class Reading:
     and a link out of it reads the next document as it stands. A document
     fetched from somewhere else keeps the address it came from in the same
     way, and goes under that address rather than under its path.
+
+    A reading marked recent is on the history file, and its page lists the
+    documents read lately rather than drawing the file.
     """
 
     def __init__(self, document, servername, editable=False, versions=None,
-                 title=None):
+                 title=None, recent=False):
         self.alone = None
         self.asked = threading.Event()
         self.asks = 0
@@ -438,6 +447,7 @@ class Reading:
         os.set_blocking(self.said, False)
         self.marks = {}
         self.over = threading.Event()
+        self.recent = recent
         self.root = self.current.parent
         self.servername = servername
         self.share = DEFAULT_SHARE
@@ -856,6 +866,8 @@ class ReadingHandler(BaseHTTPRequestHandler):
             'path': self.full_path(),
             'state': load_state(self.full_path()),
         }
+        if self.reading.recent:
+            return dict(common, recent=load_history())
         versions = self.reading.versions.get(self.reading.current)
         try:
             sources = [

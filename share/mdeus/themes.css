@@ -119,18 +119,28 @@
 }
 
 .browser .recent-card td:first-child,
+.browser .recent-list td:first-child,
 .report .recent-card td:first-child,
+.report .recent-list td:first-child,
 :where(.github) .recent-card td:first-child,
+:where(.github) .recent-list td:first-child,
 .wikipedia .recent-card td:first-child,
-.wikipedia-classic .recent-card td:first-child {
+.wikipedia .recent-list td:first-child,
+.wikipedia-classic .recent-card td:first-child,
+.wikipedia-classic .recent-list td:first-child {
   white-space: nowrap;
 }
 
 .browser .recent-card td + td,
+.browser .recent-list td + td,
 .report .recent-card td + td,
+.report .recent-list td + td,
 :where(.github) .recent-card td + td,
+:where(.github) .recent-list td + td,
 .wikipedia .recent-card td + td,
-.wikipedia-classic .recent-card td + td {
+.wikipedia .recent-list td + td,
+.wikipedia-classic .recent-card td + td,
+.wikipedia-classic .recent-list td + td {
   overflow-wrap: anywhere;
 }
 
@@ -163,10 +173,15 @@
 }
 
 .browser .controls .recent-card button,
+.browser .recent-list button,
 .report .controls .recent-card button,
+.report .recent-list button,
 :where(.github) .controls .recent-card button,
+:where(.github) .recent-list button,
 .wikipedia .controls .recent-card button,
-.wikipedia-classic .controls .recent-card button {
+.wikipedia .recent-list button,
+.wikipedia-classic .controls .recent-card button,
+.wikipedia-classic .recent-list button {
   background: none;
   border: 0;
   border-radius: 0;
@@ -179,23 +194,28 @@
   text-transform: none;
 }
 
-.browser .controls .recent-card button {
+.browser .controls .recent-card button,
+.browser .recent-list button {
   color: #0000ee;
 }
 
-.report .controls .recent-card button {
+.report .controls .recent-card button,
+.report .recent-list button {
   color: #141414;
 }
 
-:where(.github) .controls .recent-card button {
+:where(.github) .controls .recent-card button,
+:where(.github) .recent-list button {
   color: var(--accent, #0969da);
 }
 
-.wikipedia .controls .recent-card button {
+.wikipedia .controls .recent-card button,
+.wikipedia .recent-list button {
   color: #3366cc;
 }
 
-.wikipedia-classic .controls .recent-card button {
+.wikipedia-classic .controls .recent-card button,
+.wikipedia-classic .recent-list button {
   color: #0645ad;
 }
 

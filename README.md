@@ -27,6 +27,7 @@ git clone https://github.com/li9i/mdeus.git ~/mdeus
 ## Use
 
 ```
+mdeus                       list the documents you read lately, to open one
 mdeus notes.md              read it in a window of its own
 mdeus --edit notes.md       the same, with vim beside it from the start
 mdeus --tab notes.md        read it in a tab of your default browser
@@ -36,6 +37,8 @@ mdeus --history             print the documents you read lately, newest first
 ```
 
 `mdeus --history` prints the last fifty documents you read, one full path to a line, the latest at the top. A document you open again moves back to the top rather than being listed twice. A `--print` or a `--diff` is not a reading, so neither is listed. The `Recent` button at the top of a page lists the same documents, and a click on one opens it in a window of its own.
+
+`mdeus` with no document opens a page that lists the same documents, each as its file name with its folder beside it. Click a name and the document opens in a window of its own, and the list closes. `mdeus --tab` does the same in a tab of your default browser. The list has only the `Theme` picker at the top, and it keeps the theme you pick for the next time. Opening `mdeus` from the applications menu, with no file, lands on this list as well.
 
 Only a document named `.md` or `.markdown` opens. Anything else is refused in one line: `mdeus: not a markdown document: run.py`.
 

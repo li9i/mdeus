@@ -2,6 +2,7 @@
 """
 Read a markdown document in your browser, and edit it there when you want to.
 
+    mdeus                         list the documents read lately, to open one
     mdeus <document.md>           serve the document to a window of its own
     mdeus --edit <document.md>    the same, with vim beside it from the start
     mdeus --tab <document.md>     serve it to a tab of your default browser
@@ -80,6 +81,12 @@ Every reading is kept in a history of the last fifty documents read, each
 once, newest first, and --history prints it. A document opened again moves to
 the top, whether a reading of it was up already or not. A printed copy and a
 comparison are not readings, so neither goes into it.
+
+Run with no document, or with --tab and no document, mdeus opens a page that
+lists the history, each document as its file name with its folder beside it.
+A click on a name opens a reading of that document in a window of its own, and
+the list closes. The list is not a reading: it goes into no history, has no
+Edit toggle, and keeps its theme under the name mdeus.
 """
 
 import argparse
@@ -101,7 +108,7 @@ from browser import browser_path
 from claim import claim, holder
 from export import write_export
 from server import NAME, reading_name, serve, start
-from state import load_history, save_history
+from state import HISTORY_PATH, load_history, save_history
 
 MARKDOWN = ('.markdown', '.md')
 PULL = re.compile(r'https://github\.com/([^/]+)/([^/]+)/pull/(\d+)(?=[/#?]|$)')
@@ -196,6 +203,9 @@ def main(argv=None):
             print(path)
         return 0
     document = args.document
+    if document is None and args.diff is None:
+        read(HISTORY_PATH, False, args.tab, title=NAME, recent=True)
+        return 0
     for name in [args.document] if args.document else args.diff:
         if not PULL.match(str(name)) and Path(name).suffix not in MARKDOWN:
             print(f'{NAME}: not a markdown document: {name}', file=sys.stderr)
@@ -274,12 +284,12 @@ def parse_args(argv):
         help='open in a tab of your default browser rather than a window of its own',
     )
     args = parser.parse_args(argv)
-    if args.document is None and args.diff is None and not args.history:
+    if args.document is None and (args.edit or args.print):
         parser.error('the following arguments are required: document')
     return args
 
 
-def read(document, edit, tab, versions=None, title=None):
+def read(document, edit, tab, versions=None, title=None, recent=False):
     """Serve one reading and hold it up until it ends.
 
     The server runs on a thread of its own for the whole of a reading, because
@@ -303,12 +313,16 @@ def read(document, edit, tab, versions=None, title=None):
     A reading opened on two versions is never edited, so no vim is warmed for
     it either. The title is what the page goes under where that is not the
     document's path.
+
+    A reading opened on the history with recent set is the list of documents
+    read lately, which is never edited either.
     """
     servername = reading_name(os.getpid())
     app_window = bool(browser_path()) and not tab
     bound, reading, url = start(
-        document, servername, editable=on_a_desktop() and versions is None,
-        versions=versions, title=title,
+        document, servername,
+        editable=on_a_desktop() and versions is None and not recent,
+        versions=versions, title=title, recent=recent,
     )
     print(f'reading {document.name}')
     print(f'  {url}/{servername}')

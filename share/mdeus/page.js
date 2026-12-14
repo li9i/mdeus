@@ -227,6 +227,10 @@ function buildControls() {
   });
   select.value = theme;
   select.addEventListener('change', onTheme);
+  if (doc.recent) {
+    controlsNode.append(label, select);
+    return;
+  }
   controlsNode.append(
     label,
     select,
@@ -478,6 +482,21 @@ function drawDocument() {
   drawTableBlocks();
   applyFolds();
   applyHighlights();
+}
+
+function drawRecent() {
+  nameWindow();
+  const prose = document.createElement('div');
+  prose.className = 'prose recent-list';
+  const heading = document.createElement('h1');
+  heading.textContent = 'Recent';
+  const table = recentTable(doc.recent, async (path) => {
+    if ((await openRecent(path)).ok) {
+      window.close();
+    }
+  });
+  prose.append(heading, table.rows.length ? table : 'Nothing read lately');
+  docNode.replaceChildren(prose);
 }
 
 function drawTableBlocks() {
@@ -733,6 +752,10 @@ async function load() {
     buildControls();
   }
   applyEditing(Boolean(doc.editing));
+  if (doc.recent) {
+    drawRecent();
+    return;
+  }
   drawDocument();
   drawContents();
   restore(mark);
@@ -1145,32 +1168,40 @@ async function portableSvg(source) {
   return svgText(svg);
 }
 
+function openRecent(path) {
+  return fetch('/api/open', {
+    body: JSON.stringify({ path }),
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+  });
+}
+
 function recentCard(documents) {
   const card = document.createElement('div');
   card.className = 'recent-card';
-  const table = document.createElement('table');
-  documents
-    .filter((path) => path !== doc.path)
-    .forEach((path) => {
-      const cut = path.lastIndexOf('/');
-      const open = document.createElement('button');
-      open.textContent = path.slice(cut + 1);
-      open.title = path;
-      open.type = 'button';
-      open.addEventListener('click', () => {
-        closeMenu();
-        fetch('/api/open', {
-          body: JSON.stringify({ path }),
-          headers: { 'Content-Type': 'application/json' },
-          method: 'POST',
-        });
-      });
-      const row = table.insertRow();
-      row.insertCell().append(open);
-      row.insertCell().textContent = path.slice(0, cut);
-    });
+  const others = documents.filter((path) => path !== doc.path);
+  const table = recentTable(others, (path) => {
+    closeMenu();
+    openRecent(path);
+  });
   card.append(table.rows.length ? table : 'Nothing else read lately');
   return card;
+}
+
+function recentTable(documents, opened) {
+  const table = document.createElement('table');
+  documents.forEach((path) => {
+    const cut = path.lastIndexOf('/');
+    const open = document.createElement('button');
+    open.textContent = path.slice(cut + 1);
+    open.title = path;
+    open.type = 'button';
+    open.addEventListener('click', () => opened(path));
+    const row = table.insertRow();
+    row.insertCell().append(open);
+    row.insertCell().textContent = path.slice(0, cut);
+  });
+  return table;
 }
 
 async function renderDiagram(source) {
@@ -1182,7 +1213,7 @@ async function renderDiagram(source) {
 }
 
 async function renderDiagrams() {
-  if (!window.mermaid || doc.gone) {
+  if (!window.mermaid || doc.gone || doc.recent) {
     return;
   }
   const holder = document.createElement('template');
@@ -1380,6 +1411,9 @@ async function start() {
   }
   hold();
   await load();
+  if (doc.recent) {
+    return;
+  }
   landOn(landing(keptPlace() || doc.place));
   if (!framed) {
     window.addEventListener('pagehide', keepPlace);
