@@ -31,10 +31,13 @@ mdeus                       list the documents you read lately, to open one
 mdeus notes.md              read it in a window of its own
 mdeus --edit notes.md       the same, with vim beside it from the start
 mdeus --tab notes.md        read it in a tab of your default browser
+mdeus --wait notes.md       read it, and keep the terminal until it ends
 mdeus --print notes.md      write one self contained HTML file, print its path
 mdeus --diff old.md new.md  show what changed from old.md to new.md on one page
 mdeus --history             print the documents you read lately, newest first
 ```
+
+`mdeus notes.md` gives the prompt back as soon as the page is open, the way `gvim` does. The reading carries on in the background and ends when you close its page. `mdeus --wait notes.md` keeps the terminal instead, the way `gvim -f` does, and there ctrl-c ends the reading as well. A `--diff` always keeps the terminal, because `git difftool` waits for each page to close before it opens the next.
 
 `mdeus --history` prints the last fifty documents you read, one full path to a line, the latest at the top. A document you open again moves back to the top rather than being listed twice. A `--print` or a `--diff` is not a reading, so neither is listed. The `Recent` button at the top of a page lists the same documents, and a click on one opens it in a window of its own.
 

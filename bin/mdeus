@@ -6,6 +6,8 @@ Read a markdown document in your browser, and edit it there when you want to.
     mdeus <document.md>           serve the document to a window of its own
     mdeus --edit <document.md>    the same, with vim beside it from the start
     mdeus --tab <document.md>     serve it to a tab of your default browser
+    mdeus --wait <document.md>    the same as without it, keeping the
+                                  terminal until the reading ends
     mdeus --print <document.md>   write one self contained HTML file, print its
                                   path, and open nothing
     mdeus --diff <older.md> <newer.md>
@@ -27,8 +29,16 @@ page is handed back to the desktop, still open on the same document and still
 where you had scrolled it to. --edit is that toggle pressed for you before you
 see the page.
 
+The command gives the terminal back once the reading has said where it is
+served, the way gvim does, and the reading carries on in a process of its own.
+--wait keeps the terminal until the reading ends, the way gvim -f does, and a
+comparison always keeps it, because git difftool waits on each one. A
+reading in a process of its own that no page or vim has taken hold of within
+UNHELD seconds ends, since no terminal is left to end it.
+
 A reading is served from this machine and nowhere else, redrawn whenever the
-file changes. While it is only the page, it ends on ctrl-c or with the page,
+file changes. While it is only the page, it ends with the page, or on ctrl-c
+under --wait,
 which holds it open by a connection nothing but the page closing drops. That is
 what ends a reading started from the file manager, where there is no terminal to
 interrupt, and it asks nothing of the page while it is open, so a window left in
@@ -36,7 +46,7 @@ the background keeps its reading. A reading ended by ctrl-c takes its page with
 it, since the window is the browser's and would otherwise be left standing with
 nothing behind it. A page in a tab is left alone, being one of a browser's own
 windows and carrying more than the reading. While vim is up, the
-reading is held by vim: ctrl-c, the window's close button and the page being
+reading is held by vim: ctrl-c under --wait, the window's close button and the page being
 closed all ask vim to quit, and vim refuses while anything in it is unwritten,
 so nothing is taken away from under unsaved work.
 
@@ -112,7 +122,28 @@ from state import HISTORY_PATH, load_history, save_history
 
 MARKDOWN = ('.markdown', '.md')
 PULL = re.compile(r'https://github\.com/([^/]+)/([^/]+)/pull/(\d+)(?=[/#?]|$)')
+UNHELD = 30
 WAKE = 1
+
+
+def background():
+    """Carry on in a new process of the command's own, and end the command.
+
+    The command waits only for the lines the reading prints before it lets
+    go, which come to it down a pipe, and ends with status 0 once the pipe
+    closes. The new process leaves the terminal's session, so neither ctrl-c
+    nor the terminal closing reaches it. Returns in the new process only.
+    """
+    heard, said = os.pipe()
+    if os.fork():
+        os.close(said)
+        with os.fdopen(heard) as told:
+            sys.stdout.write(told.read())
+        sys.exit(0)
+    os.close(heard)
+    os.setsid()
+    os.dup2(said, sys.stdout.fileno())
+    os.close(said)
 
 
 def compare(names, document, tab):
@@ -141,7 +172,7 @@ def compare(names, document, tab):
             versions.append(version)
         pull = PULL.match(names[1])
         title = pull.group(0) if document is None and pull else None
-        read(document or versions[1], False, tab, versions, title)
+        read(document or versions[1], False, tab, True, versions, title)
     return 0
 
 
@@ -195,6 +226,14 @@ def interrupt(reading, ending):
     return handler
 
 
+def let_go():
+    """Hand the terminal back, by pointing all three streams at nothing."""
+    nowhere = os.open(os.devnull, os.O_RDWR)
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        os.dup2(nowhere, stream.fileno())
+    os.close(nowhere)
+
+
 def main(argv=None):
     """Run the command line entry point."""
     args = parse_args(argv)
@@ -204,7 +243,10 @@ def main(argv=None):
         return 0
     document = args.document
     if document is None and args.diff is None:
-        read(HISTORY_PATH, False, args.tab, title=NAME, recent=True)
+        if not args.wait:
+            background()
+        read(HISTORY_PATH, False, args.tab, args.wait, title=NAME,
+             recent=True)
         return 0
     for name in [args.document] if args.document else args.diff:
         if not PULL.match(str(name)) and Path(name).suffix not in MARKDOWN:
@@ -228,13 +270,15 @@ def main(argv=None):
     if args.edit and not on_a_desktop():
         print(f'{NAME}: --edit needs a desktop session', file=sys.stderr)
         return 1
+    if not args.wait:
+        background()
     save_history(document)
     held = claim(document)
     if held is None:
         window.bring_forward(holder(document))
         print(f'{NAME}: {document.name} is already open')
         return 0
-    read(document, args.edit, args.tab)
+    read(document, args.edit, args.tab, args.wait)
     return 0
 
 
@@ -283,13 +327,19 @@ def parse_args(argv):
         action='store_true',
         help='open in a tab of your default browser rather than a window of its own',
     )
+    parser.add_argument(
+        '--wait',
+        action='store_true',
+        help='stay until the reading ends, rather than handing the terminal '
+        'back once it is open',
+    )
     args = parser.parse_args(argv)
     if args.document is None and (args.edit or args.print):
         parser.error('the following arguments are required: document')
     return args
 
 
-def read(document, edit, tab, versions=None, title=None, recent=False):
+def read(document, edit, tab, wait, versions=None, title=None, recent=False):
     """Serve one reading and hold it up until it ends.
 
     The server runs on a thread of its own for the whole of a reading, because
@@ -316,6 +366,9 @@ def read(document, edit, tab, versions=None, title=None, recent=False):
 
     A reading opened on the history with recent set is the list of documents
     read lately, which is never edited either.
+
+    A reading that does not wait hands the terminal back once it has said where
+    it is served, and ends if nothing takes hold of it in time.
     """
     servername = reading_name(os.getpid())
     app_window = bool(browser_path()) and not tab
@@ -323,10 +376,15 @@ def read(document, edit, tab, versions=None, title=None, recent=False):
         document, servername,
         editable=on_a_desktop() and versions is None and not recent,
         versions=versions, title=title, recent=recent,
+        unheld=None if wait else UNHELD,
     )
     print(f'reading {document.name}')
     print(f'  {url}/{servername}')
-    print('  ctrl-c to stop, or close the page', flush=True)
+    if wait:
+        print('  ctrl-c to stop, or close the page', flush=True)
+    else:
+        print('  close the page to stop', flush=True)
+        let_go()
     threading.Thread(target=serve, args=(bound, reading), daemon=True).start()
 
     ending = threading.Event()

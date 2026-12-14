@@ -22,6 +22,7 @@ import os
 import re
 import select
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -265,10 +266,11 @@ def served(arguments, home, ask):
     """Return what ask finds on the port of a reading started by the command.
 
     The command opens no window and stores into the home it is given, and it
-    is stopped once ask has returned.
+    is stopped once ask has returned. It is asked to wait for its reading, so
+    that stopping it stops the reading as well.
     """
     reading = subprocess.Popen(
-        [sys.executable, str(COMMAND), '--tab', *arguments],
+        [sys.executable, str(COMMAND), '--tab', '--wait', *arguments],
         env=quiet_environment(home), stderr=subprocess.PIPE,
         stdout=subprocess.PIPE, text=True,
     )
@@ -1196,6 +1198,61 @@ def test_a_page_letting_go_ends_the_reading_at_once():
         held = start_holding(port)
         assert not stopped.wait(server.RETURN_GRACE), 'a reading being read was ended'
         held.close()
+        assert stopped.wait(TIMEOUT), 'a page let go left the reading running'
+    finally:
+        stop()
+        watching.join(timeout=TIMEOUT)
+
+
+def test_a_reading_nothing_takes_hold_of_ends_after_its_wait():
+    """A reading with a wait ends once that long has gone with nothing holding it.
+
+    A reading without one keeps serving, as one under --wait does. The wait is
+    half a second here, so that the test is short.
+    """
+    root, port, reading, stop = start_reading()
+    stopped, watching = start_watching(reading)
+    try:
+        assert not stopped.wait(server.RETURN_GRACE * 2), 'no wait, yet it ended'
+        start_holding(port).close()
+        assert stopped.wait(TIMEOUT), 'a page let go left the reading running'
+    finally:
+        stop()
+        watching.join(timeout=TIMEOUT)
+    root, port, reading, stop = start_reading()
+    reading.unheld = 0.5
+    stopped, watching = start_watching(reading)
+    try:
+        assert stopped.wait(TIMEOUT), 'a reading nothing held kept serving'
+    finally:
+        stop()
+        watching.join(timeout=TIMEOUT)
+
+
+def test_a_reading_held_inside_its_wait_is_not_ended_by_it():
+    """A page or vim that took hold in time leaves the reading to the page.
+
+    The wait is half a second here, so that the test is short.
+    """
+    root, port, reading, stop = start_reading()
+    reading.unheld = 0.5
+    stopped, watching = start_watching(reading)
+    try:
+        held = start_holding(port)
+        assert not stopped.wait(server.RETURN_GRACE * 2), 'a held reading ended'
+        held.close()
+        assert stopped.wait(TIMEOUT), 'a page let go left the reading running'
+    finally:
+        stop()
+        watching.join(timeout=TIMEOUT)
+    root, port, reading, stop = start_reading(editing=True)
+    reading.unheld = 0.5
+    stopped, watching = start_watching(reading)
+    try:
+        assert not stopped.wait(1), 'a reading vim held was ended'
+        reading.editing = False
+        assert not stopped.wait(1), 'vim gone, the wait ended the reading'
+        start_holding(port).close()
         assert stopped.wait(TIMEOUT), 'a page let go left the reading running'
     finally:
         stop()
@@ -2284,6 +2341,41 @@ def test_no_document_serves_the_history_as_a_list_to_open_from():
             )
             assert refused.returncode == 2, (option, refused.returncode)
             assert 'required: document' in refused.stderr, refused.stderr
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def test_a_reading_goes_on_after_the_command_ends_unless_it_waits():
+    """The command ends once it has served its reading, and the reading goes on.
+
+    With --wait the command stays until the reading ends, as it did before.
+    The reading serves under the process id that runs it.
+    """
+    home = Path(tempfile.mkdtemp(prefix='mdeus-test-home-')).resolve()
+    document = home / 'notes.md'
+    document.write_text('# Title\n', encoding='utf-8')
+    try:
+        done = subprocess.run(
+            [sys.executable, str(COMMAND), '--tab', str(document)],
+            capture_output=True, env=quiet_environment(home), text=True,
+            timeout=TIMEOUT,
+        )
+        url = urlsplit(done.stdout.splitlines()[1].strip())
+        try:
+            assert done.returncode == 0, (done.returncode, done.stderr)
+            assert done.stdout == (
+                f'reading notes.md\n  {url.geturl()}\n'
+                '  close the page to stop\n'
+            ), done.stdout
+            assert fetch_json(url.port, '/doc')[1]['path'] == str(document)
+        finally:
+            os.kill(int(re.search(r'\d+$', url.path)[0]), signal.SIGTERM)
+
+        def stays(port):
+            """Say whether the command is still running while it serves."""
+            return fetch_json(port, '/doc')[1]['path']
+
+        assert served([str(document)], home, stays) == str(document)
     finally:
         shutil.rmtree(home, ignore_errors=True)
 

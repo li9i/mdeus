@@ -181,11 +181,11 @@ def serve(server, reading):
 
 
 def start(document, servername, editable=False, versions=None, title=None,
-          recent=False):
+          recent=False, unheld=None):
     """Bind a reading and return it, its server, and the address it landed on."""
     reading = Reading(
         document, servername, editable=editable, versions=versions,
-        title=title, recent=recent,
+        title=title, recent=recent, unheld=unheld,
     )
     bound = build_server(reading)
     return bound, reading, f'http://{HOST}:{bound.server_port}'
@@ -398,19 +398,29 @@ def watch_pages(server, reading):
     Nothing is timed against the page's own clock, so a window left in the
     background for an hour, or a machine asleep for a night, keeps its reading.
     A reading no page has ever held keeps serving as well, so one whose browser
-    never opened stays reachable by hand.
+    never opened stays reachable by hand. A reading given a wait for its first
+    hold is the exception. Nothing but a signal could end it, so once that many
+    seconds have gone with neither a page nor vim holding it, it ends.
 
     A reading that is editing is held up by vim instead, and the page is not
     asked to hold it. Otherwise closing the page of a reading whose vim has
     unsaved work would stop the server from under work vim is quite right to be
     refusing to let go of.
     """
+    began = time.monotonic()
+    kept = False
     while True:
         time.sleep(WATCH_TICK)
         alone = reading.alone
+        kept = (kept or reading.editing or reading.holding > 0
+                or alone is not None)
         if reading.editing:
             continue
         if alone is not None and time.monotonic() - alone > RETURN_GRACE:
+            server.shutdown()
+            return
+        if (not kept and reading.unheld is not None
+                and time.monotonic() - began > reading.unheld):
             server.shutdown()
             return
 
@@ -426,10 +436,13 @@ class Reading:
 
     A reading marked recent is on the history file, and its page lists the
     documents read lately rather than drawing the file.
+
+    A reading given unheld ends once that many seconds have gone with nothing
+    ever holding it. Without it, such a reading serves on.
     """
 
     def __init__(self, document, servername, editable=False, versions=None,
-                 title=None, recent=False):
+                 title=None, recent=False, unheld=None):
         self.alone = None
         self.asked = threading.Event()
         self.asks = 0
@@ -453,6 +466,7 @@ class Reading:
         self.share = DEFAULT_SHARE
         self.ticks = threading.Lock()
         self.titles = {self.current: title} if title else {}
+        self.unheld = unheld
         self.versions = (
             {self.current: tuple(path.resolve() for path in versions)}
             if versions else {}
