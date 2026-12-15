@@ -179,6 +179,20 @@ An absolute link to [a file](/usr/share/doc/README).
 A link over http to [example](http://example.com/page.md).
 """
 
+HTML_IMAGE_FIXTURE = """\
+<p align="center">
+  <img src="images/wide.png" alt="wide" width="900">
+</p>
+
+A sized image in a line: <img width="50%" src='shots/a b.png'>.
+
+An absolute one: <img src="/usr/share/pixmaps/logo.png" width="40">
+
+An escaped one: <img src="pics/x&amp;y.png" data-src="pics/kept.png">
+
+Not an image, but code: `<img src="pics/code.png">`
+"""
+
 TASK_FIXTURE = """\
 - [x] a finished thing
 - [ ] an unfinished thing
@@ -449,6 +463,24 @@ def test_only_images_beside_the_document_are_retargeted():
         'http://example.com/remote.png',
     ], sources
     assert 'href="notes/other.md"' in html, html
+
+
+def test_images_written_as_html_beside_the_document_are_retargeted():
+    """An <img> tag gets the same target as an image written in markdown."""
+    document = render.render_document(
+        HTML_IMAGE_FIXTURE, image_src=lambda target: f'served/{target}'
+    )
+    html = ''.join(block['html'] for block in document['blocks'])
+    sources = re.findall(r'(?<![\w-])src="([^"]*)"', html)
+    assert sources == [
+        'served/images/wide.png',
+        'served/shots/a b.png',
+        '/usr/share/pixmaps/logo.png',
+        'served/pics/x&amp;y.png',
+    ], sources
+    assert 'width="900"' in html and 'width="50%"' in html, html
+    assert 'data-src="pics/kept.png"' in html, html
+    assert '&lt;img src=&quot;pics/code.png&quot;&gt;' in html, html
 
 
 def test_an_svg_carried_in_the_document_is_drawn_only_as_an_image():

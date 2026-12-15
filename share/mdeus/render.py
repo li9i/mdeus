@@ -62,6 +62,10 @@ GLUED_AFTER = re.compile('\ue000(?:(</ins>)(?= <del>)|(</(?:del|ins)>)? ?)')
 GLUED_BEFORE = re.compile(
     '(</ins> <del>)\ue001|(</(?:del|ins)>)? ?(<(?:del|ins)>)?\ue001'
 )
+HTML_IMAGE = re.compile(r'<img\b[^>]*>', re.I)
+HTML_SRC = re.compile(
+    r"""(?<![\w-])(src\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""", re.I
+)
 LIKENESS = 0.5
 PARTS = ('code_block', 'fence', 'heading', 'hr', 'paragraph', 'tr')
 PUNCTUATION = re.compile(r'(\W*)(.*?)(\W*)', re.S)
@@ -651,12 +655,35 @@ def retarget_images(tokens, image_src):
 
     The targets are rewritten on the parsed document rather than on the HTML it
     becomes, so what is matched is an image and never something in the prose
-    that reads like one.
+    that reads like one. An <img> tag is looked for only in the HTML the
+    document carries as it stands, which is how GitHub lets an image be sized.
     """
     for token in tokens:
+        if token.type == 'html_block':
+            token.content = retargeted_tags(token.content, image_src)
         for child in token.children or ():
             if child.type == 'image' and is_relative(child.attrGet('src')):
                 child.attrSet('src', image_src(child.attrGet('src')))
+            elif child.type == 'html_inline':
+                child.content = retargeted_tags(child.content, image_src)
+
+
+def retargeted_tags(html, image_src):
+    """Return raw HTML with the target of every <img> beside the document moved."""
+
+    def tag(found):
+        """Return one <img> tag with its target written as the caller says."""
+        return HTML_SRC.sub(source, found.group(0), count=1)
+
+    def source(found):
+        """Return one src attribute, retargeted if it names a file beside it."""
+        quoted = next(v for v in found.groups()[1:] if v is not None)
+        target = unescape(quoted)
+        if not is_relative(target):
+            return found.group(0)
+        return f'{found.group(1)}"{escape(image_src(target))}"'
+
+    return HTML_IMAGE.sub(tag, html)
 
 
 def shortcode(found):
