@@ -281,6 +281,39 @@
   transition: opacity 0.15s;
 }
 
+.browser .heading-link,
+.report .heading-link,
+:where(.github) .heading-link,
+.wikipedia .heading-link,
+.wikipedia-classic .heading-link {
+  font-size: 0.6em;
+  margin-left: 0.5em;
+  opacity: 0;
+  transition: opacity 0.15s;
+  vertical-align: middle;
+}
+
+.browser .heading-link:not(.copied)::before,
+.report .heading-link:not(.copied)::before,
+:where(.github) .heading-link:not(.copied)::before,
+.wikipedia .heading-link:not(.copied)::before,
+.wikipedia-classic .heading-link:not(.copied)::before {
+  content: '#';
+}
+
+.browser .doc :hover > .heading-link,
+.report .doc :hover > .heading-link,
+:where(.github) .doc :hover > .heading-link,
+.wikipedia .doc :hover > .heading-link,
+.wikipedia-classic .doc :hover > .heading-link,
+.browser .heading-link:focus,
+.report .heading-link:focus,
+:where(.github) .heading-link:focus,
+.wikipedia .heading-link:focus,
+.wikipedia-classic .heading-link:focus {
+  opacity: 1;
+}
+
 .browser .diagram-menu,
 .report .diagram-menu,
 :where(.github) .diagram-menu,

@@ -4,6 +4,7 @@ Read a markdown document in your browser, and edit it there when you want to.
 
     mdeus                         list the documents read lately, to open one
     mdeus <document.md>           serve the document to a window of its own
+    mdeus <document.md>#<slug>    the same, opened at the heading of that slug
     mdeus --edit <document.md>    the same, with vim beside it from the start
     mdeus --tab <document.md>     serve it to a tab of your default browser
     mdeus --wait <document.md>    the same as without it, keeping the
@@ -62,6 +63,13 @@ back of them.
 Only a document named .md or .markdown is read. Anything else is refused in
 one line, whichever way it was asked for.
 
+A document named with # and the slug of one of its headings after it opens at
+that heading, the slug being what the link button beside a heading on the page
+copies. Where a reading of the document is up already, its window comes to the
+front and its page goes to the heading. A slug that names no heading leaves the
+page where it would have opened anyway. --print and --diff take no slug, so a
+name with one is refused there as not markdown.
+
 --diff shows the older document compared with the newer as one page,
 inserted words on green and deleted ones on red, under the newer one's name.
 Both have to be markdown, or a pull request as below. git difftool -t mdeus
@@ -115,7 +123,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'share' / 'mdeus'))
 import vimlink
 import window
 from browser import browser_path
-from claim import claim, holder
+from claim import claim, hear, holder
 from export import write_export
 from server import NAME, reading_name, serve, start
 from state import HISTORY_PATH, load_history, save_history
@@ -241,14 +249,17 @@ def main(argv=None):
         for path in load_history():
             print(path)
         return 0
-    document = args.document
+    document, heading = (
+        (args.document, None) if args.print or args.diff
+        else split_heading(args.document)
+    )
     if document is None and args.diff is None:
         if not args.wait:
             background()
         read(HISTORY_PATH, False, args.tab, args.wait, title=NAME,
              recent=True)
         return 0
-    for name in [args.document] if args.document else args.diff:
+    for name in [document] if document else args.diff:
         if not PULL.match(str(name)) and Path(name).suffix not in MARKDOWN:
             print(f'{NAME}: not a markdown document: {name}', file=sys.stderr)
             return 1
@@ -275,16 +286,32 @@ def main(argv=None):
     save_history(document)
     held = claim(document)
     if held is None:
-        window.bring_forward(holder(document))
+        window.bring_forward(holder(document, heading))
         print(f'{NAME}: {document.name} is already open')
         return 0
-    read(document, args.edit, args.tab, args.wait)
+    read(document, args.edit, args.tab, args.wait, heading=heading,
+         held=held)
     return 0
 
 
 def on_a_desktop():
     """Say whether there is a desktop to open vim into."""
     return bool(os.environ.get('DISPLAY'))
+
+
+def split_heading(document):
+    """Return a document named on the command line, and the slug after it.
+
+    The slug is what follows the last # in the name, where what comes before
+    that # is a markdown document. A name that is markdown as it stands, such
+    as notes#1.md, has no slug.
+    """
+    if document is None or document.suffix in MARKDOWN:
+        return document, None
+    name, mark, slug = str(document).rpartition('#')
+    if not mark or Path(name).suffix not in MARKDOWN:
+        return document, None
+    return Path(name), slug or None
 
 
 def parse_args(argv):
@@ -295,7 +322,8 @@ def parse_args(argv):
     )
     parser.add_argument(
         'document',
-        help='markdown file to read, or the name a comparison goes under',
+        help='markdown file to read, with #slug after it to open at a '
+        'heading, or the name a comparison goes under',
         nargs='?',
         type=Path,
     )
@@ -339,7 +367,8 @@ def parse_args(argv):
     return args
 
 
-def read(document, edit, tab, wait, versions=None, title=None, recent=False):
+def read(document, edit, tab, wait, versions=None, title=None, recent=False,
+         heading=None, held=None):
     """Serve one reading and hold it up until it ends.
 
     The server runs on a thread of its own for the whole of a reading, because
@@ -369,6 +398,10 @@ def read(document, edit, tab, wait, versions=None, title=None, recent=False):
 
     A reading that does not wait hands the terminal back once it has said where
     it is served, and ends if nothing takes hold of it in time.
+
+    A heading is where the page opens. A reading given the claim it holds on
+    its document listens on the claim for the headings later commands send,
+    and aims its page at each.
     """
     servername = reading_name(os.getpid())
     app_window = bool(browser_path()) and not tab
@@ -376,7 +409,7 @@ def read(document, edit, tab, wait, versions=None, title=None, recent=False):
         document, servername,
         editable=on_a_desktop() and versions is None and not recent,
         versions=versions, title=title, recent=recent,
-        unheld=None if wait else UNHELD,
+        unheld=None if wait else UNHELD, heading=heading,
     )
     print(f'reading {document.name}')
     print(f'  {url}/{servername}')
@@ -386,6 +419,10 @@ def read(document, edit, tab, wait, versions=None, title=None, recent=False):
         print('  close the page to stop', flush=True)
         let_go()
     threading.Thread(target=serve, args=(bound, reading), daemon=True).start()
+    if held is not None:
+        threading.Thread(
+            target=hear, args=(held, reading.aim_at), daemon=True
+        ).start()
 
     ending = threading.Event()
     signal.signal(signal.SIGINT, interrupt(reading, ending))

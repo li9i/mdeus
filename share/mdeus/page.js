@@ -1,10 +1,12 @@
 'use strict';
 
+const AIM_KEY = 'mdeus:aim';
 const CONTENTS_MINIMUM = 3;
 const COPIED_MS = 1500;
 const DIAGRAM = 'pre > code.language-mermaid:not(.diff *)';
 const GLIDE_MS_PER_LINE = 30;
 const GLIDES = { j: 1, k: -1 };
+const HEADINGS = 'h1, h2, h3, h4, h5, h6';
 const HIGHLIGHT_KEY = 'h';
 const HIGHLIGHT_SKIPPED = 'button, svg, .diagram';
 const KEY_GROUPS = [
@@ -88,6 +90,7 @@ const framed = window.parent !== window;
 const imageSizes = new Map();
 
 let active = 0;
+let aim = null;
 let commandLine = null;
 let contentsOpen = false;
 let diagrams = new Map();
@@ -468,7 +471,7 @@ function drawDocument() {
   const meta = `<p class="meta">${esc(doc.name)}</p>`;
   docNode.innerHTML = meta + doc.blocks.map(blockHtml).join('');
   sizeImages();
-  const headings = docNode.querySelectorAll('h1, h2, h3, h4, h5, h6');
+  const headings = docNode.querySelectorAll(HEADINGS);
   const used = [];
   headingIds = doc.outline.map((entry, index) => {
     const id = slug(entry.text, used);
@@ -479,9 +482,27 @@ function drawDocument() {
   });
   drawDiagrams();
   drawCopyButtons();
+  drawHeadingLinks(headings);
   drawTableBlocks();
   applyFolds();
   applyHighlights();
+}
+
+function drawHeadingLinks(headings) {
+  if (!doc.path || doc.diff) {
+    return;
+  }
+  headings.forEach((heading) => {
+    const button = document.createElement('button');
+    button.className = 'heading-link';
+    button.title = 'Copy a link to this section';
+    button.type = 'button';
+    button.setAttribute('aria-label', button.title);
+    button.addEventListener('click', () =>
+      copyText(`${doc.path}#${heading.id}`, button, '')
+    );
+    heading.append(button);
+  });
 }
 
 function drawRecent() {
@@ -1394,10 +1415,10 @@ function slug(text, used) {
   const base =
     text
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'section';
+      .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
+      .replace(/ /g, '-') || 'section';
   let name = base;
-  for (let n = 2; used.includes(name); n += 1) {
+  for (let n = 1; used.includes(name); n += 1) {
     name = `${base}-${n}`;
   }
   used.push(name);
@@ -1415,6 +1436,7 @@ async function start() {
     return;
   }
   landOn(landing(keptPlace() || doc.place));
+  takeAim();
   if (!framed) {
     window.addEventListener('pagehide', keepPlace);
   }
@@ -1436,6 +1458,25 @@ async function start() {
 
 function svgText(svg) {
   return new XMLSerializer().serializeToString(svg);
+}
+
+async function takeAim() {
+  if (!aim || aim.turn <= Number(sessionStorage.getItem(AIM_KEY))) {
+    return;
+  }
+  const { name, slug } = aim;
+  sessionStorage.setItem(AIM_KEY, String(aim.turn));
+  if (doc.name !== name) {
+    await follow(name, true);
+  }
+  if (doc.name !== name || !headingIds.includes(slug)) {
+    return;
+  }
+  const block = document.getElementById(slug).closest('.block');
+  landOn({
+    start: block.dataset.start,
+    top: controlsNode.getBoundingClientRect().bottom,
+  });
 }
 
 function textNodes(block) {
@@ -1464,16 +1505,17 @@ function toggleButton(id, text, pressed, handler) {
 }
 
 async function told(said) {
+  aim = said.aim;
   if (doc === null) {
     return;
   }
   applyEditing(Boolean(said.editing));
   await following;
-  if (said.mtime === mtime) {
-    return;
+  if (said.mtime !== mtime) {
+    mtime = said.mtime;
+    await load();
   }
-  mtime = said.mtime;
-  await load();
+  takeAim();
 }
 
 function wrapText(block, from, to) {

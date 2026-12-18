@@ -960,6 +960,28 @@ def test_a_held_page_is_told_a_file_taken_away_for_good_is_gone():
         stop()
 
 
+def test_a_held_page_is_told_each_heading_the_reading_is_aimed_at():
+    """Each aim reaches the page with a turn of its own, for its document.
+
+    The page goes to a heading once for each turn, so two aims at the same
+    heading must still be two. The name is the document the reading opened,
+    which the page goes back to where a link has taken it elsewhere.
+    """
+    root, port, reading, stop = start_reading()
+    try:
+        held = start_holding(port)
+        assert heard_down(held)['aim'] is None
+        reading.aim_at('intro')
+        first = heard_down(held)['aim']
+        assert first == {'name': 'start.md', 'slug': 'intro', 'turn': 1}, first
+        reading.aim_at('intro')
+        again = heard_down(held)['aim']
+        assert again == {'name': 'start.md', 'slug': 'intro', 'turn': 2}, again
+        held.close()
+    finally:
+        stop()
+
+
 def test_a_held_page_is_told_either_version_of_a_comparison_was_written():
     """A comparison is drawn again when either of its two versions is written.
 
@@ -1415,6 +1437,43 @@ def test_a_reading_draws_diagrams_with_a_script_it_serves_itself():
         assert data == shipped, 'the script was not sent whole'
     finally:
         stop()
+
+
+def test_a_slug_after_the_document_aims_the_page_at_it():
+    """A name with # and a slug opens the document, aimed at the slug.
+
+    A name that is markdown as it stands keeps its # as part of the file
+    name. --print takes no slug, so a name with one is refused there.
+    """
+    tree = Path(tempfile.mkdtemp(prefix='mdeus-test-slug-'))
+    try:
+        document = tree / 'notes.md'
+        document.write_text('# Notes\n\n## Two\n', encoding='utf-8')
+        hashed = tree / 'notes#1.md'
+        hashed.write_text('# Notes\n', encoding='utf-8')
+
+        def aim(port):
+            """Return the aim the page is told as it takes hold."""
+            held = start_holding(port)
+            try:
+                return heard_down(held)['aim']
+            finally:
+                held.close()
+
+        found = served([f'{document}#two'], tree, aim)
+        assert found == {'name': 'notes.md', 'slug': 'two', 'turn': 1}, found
+        assert served([str(hashed)], tree, aim) is None
+        done = subprocess.run(
+            [sys.executable, str(COMMAND), '--print', f'{document}#two'],
+            capture_output=True, env=quiet_environment(tree), text=True,
+            timeout=TIMEOUT,
+        )
+        assert done.returncode == 1, done.returncode
+        assert done.stderr == (
+            f'mdeus: not a markdown document: {document}#two\n'
+        ), done.stderr
+    finally:
+        shutil.rmtree(tree, ignore_errors=True)
 
 
 def test_a_second_pane_draws_the_comparison_the_first_draws():

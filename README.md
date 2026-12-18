@@ -29,6 +29,7 @@ git clone https://github.com/li9i/mdeus.git ~/mdeus
 ```
 mdeus                       list the documents you read lately, to open one
 mdeus notes.md              read it in a window of its own
+mdeus notes.md#plans        the same, opened at the heading "Plans"
 mdeus --edit notes.md       the same, with vim beside it from the start
 mdeus --tab notes.md        read it in a tab of your default browser
 mdeus --wait notes.md       read it, and keep the terminal until it ends
@@ -42,6 +43,8 @@ mdeus --history             print the documents you read lately, newest first
 `mdeus --history` prints the last fifty documents you read, one full path to a line, the latest at the top. A document you open again moves back to the top rather than being listed twice. A `--print` or a `--diff` is not a reading, so neither is listed. The `Recent` button at the top of a page lists the same documents, and a click on one opens it in a window of its own.
 
 `mdeus` with no document opens a page that lists the same documents, each as its file name with its folder beside it. Click a name and the document opens in a window of its own, and the list closes. `mdeus --tab` does the same in a tab of your default browser. The list has only the `Theme` picker at the top, and it keeps the theme you pick for the next time. Opening `mdeus` from the applications menu, with no file, lands on this list as well.
+
+Every heading in the page carries a small `#` button that shows when the pointer is over the heading. Press it and the full path of the document goes on the clipboard with `#` and the heading's slug after it, such as `/home/you/notes.md#2-hierarchy-of-new-tickets`. The slug is made the way GitHub makes it, so the same link works on GitHub: the heading in lower case, with dots and other symbols dropped and each space made a `-`. The heading `1.1 Child issues` gives `#11-child-issues`. Give that to `mdeus` and the page opens at the heading. If the document is already open, its window comes to the front and goes to the heading. A slug that names no heading opens the page where it would have opened anyway.
 
 Only a document named `.md` or `.markdown` opens. Anything else is refused in one line: `mdeus: not a markdown document: run.py`.
 

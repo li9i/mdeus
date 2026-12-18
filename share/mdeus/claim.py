@@ -18,8 +18,9 @@ to a hundred and seven bytes and a path is not. The user is part of the name,
 so two people on one machine each have readings of their own.
 
 A second reading learns which process holds the name by connecting to it,
-since the system says who is on the other end of such a connection. Nothing is
-ever written or read over it.
+since the system says who is on the other end of such a connection. The one
+thing written over it is the heading the second reading was asked to open at,
+if any, and the reading that holds the claim aims its page at that heading.
 
 Only the document a reading opened is claimed. A link followed inside a reading
 leaves the claim where it was.
@@ -64,11 +65,32 @@ def claim(document):
     return held
 
 
-def holder(document):
-    """Return the process id of the reading that holds a document."""
+def hear(held, told):
+    """Pass told each heading a second reading sends, for as long as held is.
+
+    A second reading that names no heading sends nothing, and told is not
+    called for it.
+    """
+    while True:
+        connection, _ = held.accept()
+        with connection:
+            heard = b''
+            while more := connection.recv(1024):
+                heard += more
+        if heard:
+            told(heard.decode('utf-8'))
+
+
+def holder(document, heading=None):
+    """Return the process id of the reading that holds a document.
+
+    A heading is sent on to that reading, which aims its page at it.
+    """
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as asking:
         asking.connect(address(document))
         credentials = asking.getsockopt(
             socket.SOL_SOCKET, socket.SO_PEERCRED, CREDENTIALS.size
         )
+        if heading:
+            asking.sendall(heading.encode('utf-8'))
     return CREDENTIALS.unpack(credentials)[0]

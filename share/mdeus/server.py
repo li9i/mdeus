@@ -19,11 +19,11 @@ the whole reading with it or handing the page back.
 The page holds the reading open by one request that is never answered, and the
 reading ends a moment after that request's connection drops. That connection is
 also how the page is told anything: down it goes a line whenever the document is
-written or vim comes or goes. Nothing is asked of the page's clock, because a
-browser is free to slow the timers of a window that is not in front of you and to
-stop them outright while the machine sleeps, and a reading resting on one of
-those ticks is a reading that dies behind its own window, or one that shows a
-file as it was a minute ago. A connection survives both, and a window closed or a
+written, vim comes or goes, or the reading is aimed at a heading. Nothing is
+asked of the page's clock, because a browser is free to slow the timers of a
+window that is not in front of you and to stop them outright while the machine
+sleeps, and a reading resting on one of those ticks is a reading that dies
+behind its own window, or one that shows a file as it was a minute ago. A connection survives both, and a window closed or a
 browser killed drops it there and then.
 
 Images and links to other documents are served only from inside the directory
@@ -181,12 +181,14 @@ def serve(server, reading):
 
 
 def start(document, servername, editable=False, versions=None, title=None,
-          recent=False, unheld=None):
+          recent=False, unheld=None, heading=None):
     """Bind a reading and return it, its server, and the address it landed on."""
     reading = Reading(
         document, servername, editable=editable, versions=versions,
         title=title, recent=recent, unheld=unheld,
     )
+    if heading:
+        reading.aim_at(heading)
     bound = build_server(reading)
     return bound, reading, f'http://{HOST}:{bound.server_port}'
 
@@ -439,10 +441,15 @@ class Reading:
 
     A reading given unheld ends once that many seconds have gone with nothing
     ever holding it. Without it, such a reading serves on.
+
+    A reading can be aimed at a heading of the document it opened, by the
+    heading's slug. Each aim is counted, so the page goes to the heading once
+    for every time it was asked, and not again on a reload.
     """
 
     def __init__(self, document, servername, editable=False, versions=None,
                  title=None, recent=False, unheld=None):
+        self.aim = None
         self.alone = None
         self.asked = threading.Event()
         self.asks = 0
@@ -459,6 +466,7 @@ class Reading:
         self.heard, self.said = os.pipe()
         os.set_blocking(self.said, False)
         self.marks = {}
+        self.opened = self.current.name
         self.over = threading.Event()
         self.recent = recent
         self.root = self.current.parent
@@ -474,6 +482,11 @@ class Reading:
         self.waiting = False
         self.wanted = False
         self.word = ''
+
+    def aim_at(self, heading):
+        """Aim the page at a heading of the document this reading opened."""
+        turn = self.aim['turn'] + 1 if self.aim else 1
+        self.aim = {'name': self.opened, 'slug': heading, 'turn': turn}
 
     def ask(self, editing):
         """Record what the page asked for and wake whoever acts on it.
@@ -673,13 +686,14 @@ class ReadingHandler(BaseHTTPRequestHandler):
         remembering to speak, which is what carries a reading through a window
         left in the background and a machine put to sleep.
 
-        Down that connection goes one line for each of the two things the page
-        cannot see for itself: when the document was last written, and whether
-        vim is up. Both are sent as they stand the moment the page takes hold,
-        and again whenever either moves. A write is therefore on the screen as
-        soon as it is noticed, rather than whenever a page that had to ask
-        happened to ask next, and a browser slowing the timers of a window it is
-        not showing cannot leave a reading behind the file it is reading.
+        Down that connection goes one line for each of the three things the
+        page cannot see for itself: when the document was last written, whether
+        vim is up, and the heading the reading was last aimed at. All are sent
+        as they stand the moment the page takes hold, and again whenever one
+        moves. A write is therefore on the screen as soon as it is noticed,
+        rather than whenever a page that had to ask happened to ask next, and a
+        browser slowing the timers of a window it is not showing cannot leave a
+        reading behind the file it is reading.
 
         A name that has nothing at it is not reported as such at once. Saving a
         file is commonly the old one moved aside and a new one written in its
@@ -719,7 +733,11 @@ class ReadingHandler(BaseHTTPRequestHandler):
                     missing = time.monotonic() if missing is None else missing
                     if time.monotonic() - missing < GONE_GRACE:
                         stamp = told['mtime']
-                said = {'editing': self.reading.editing, 'mtime': stamp}
+                said = {
+                    'aim': self.reading.aim,
+                    'editing': self.reading.editing,
+                    'mtime': stamp,
+                }
                 if said != told:
                     told = said
                     self.wfile.write(json.dumps(said).encode('utf-8') + b'\n')

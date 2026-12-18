@@ -8,10 +8,12 @@ has no window to bring forward and the command only says what it found.
 """
 
 import os
+import queue
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -74,6 +76,27 @@ def test_a_claim_goes_with_a_reading_that_was_killed():
             again = claim.claim(document)
             assert again is not None, 'a killed reading kept its document'
             again.close()
+
+
+def test_a_heading_sent_to_the_holder_is_heard_by_it():
+    """A second reading's heading reaches the reading holding the claim.
+
+    One that names no heading sends nothing, and nothing is heard for it.
+    """
+    with a_document() as document:
+        held = claim.claim(document)
+        heard = queue.Queue()
+        threading.Thread(
+            target=claim.hear, args=(held, heard.put), daemon=True
+        ).start()
+        try:
+            claim.holder(document)
+            claim.holder(document, 'two')
+            found = heard.get(timeout=ENDS_WITHIN)
+            assert found == 'two', found
+            assert heard.empty(), heard.get()
+        finally:
+            held.close()
 
 
 def test_a_document_already_claimed_is_refused():
