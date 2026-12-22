@@ -350,14 +350,15 @@ def start_holding(port):
     )
 
 
-def start_pane(port):
+def start_pane(port, link=None):
     """Open a second pane on a reading, hold it as a frame does, and return it.
 
+    A link is the document, and the heading in it, the pane is to open on.
     What comes back is the pane's address and a stop call. A pane serves until
     its page lets go, so stop lets go and then waits for the pane to stop
     answering, or the run would find the pane's thread still serving.
     """
-    status, reply = fetch_json(port, '/api/pane', 'POST')
+    status, reply = fetch_json(port, '/api/pane', 'POST', link)
     assert status == 200, (status, reply)
     address = urlsplit(reply['url'])
     held = start_holding(address.port)
@@ -1512,6 +1513,48 @@ def test_a_second_pane_follows_a_link_and_leaves_the_first_where_it_is():
             assert fetch_json(port, '/doc')[1]['name'] == 'notes/other.md'
         finally:
             stop_pane()
+    finally:
+        stop()
+
+
+def test_a_second_pane_opens_on_a_linked_document_at_its_heading():
+    """A pane asked for by a link opens on the document the link leads to.
+
+    The linked document sits one directory down, so the aim carries its name
+    from the root of the tree, which is the name the page draws it under. A
+    link with no heading aims the page at nothing, and the first pane stays.
+    """
+    root, port, reading, stop = start_reading()
+    try:
+        for slug, aim in (
+            ('other-document', {
+                'name': 'notes/other.md', 'slug': 'other-document', 'turn': 1,
+            }),
+            ('', None),
+        ):
+            address, stop_pane = start_pane(
+                port, {'name': 'notes/other.md', 'slug': slug})
+            try:
+                status, doc = fetch_json(address.port, '/doc')
+                assert doc['name'] == 'notes/other.md', doc['name']
+                held = start_holding(address.port)
+                assert heard_down(held)['aim'] == aim, slug
+                held.close()
+            finally:
+                stop_pane()
+        assert fetch_json(port, '/doc')[1]['name'] == 'start.md'
+    finally:
+        stop()
+
+
+def test_a_second_pane_opens_on_no_document_that_is_not_in_the_tree():
+    """A link to a missing document, or out of the tree, opens no pane."""
+    root, port, reading, stop = start_reading()
+    try:
+        for name in ('missing.md', 'escape.md', '../outside/secret.md'):
+            status, reply = fetch_json(
+                port, '/api/pane', 'POST', {'name': name, 'slug': ''})
+            assert status == 400, (name, status, reply)
     finally:
         stop()
 

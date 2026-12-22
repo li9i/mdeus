@@ -109,14 +109,15 @@ def icon_path(size):
     return ASSET_DIR.parent / 'icons' / 'hicolor' / f'{size}x{size}' / 'apps' / f'{NAME}.png'
 
 
-def open_pane(reading):
+def open_pane(reading, link=None):
     """Serve a second pane of a reading, and return the address it landed on.
 
     The pane is a reading of its own, so a link followed in it moves it and
     nothing else, and it watches its own document. It is served on a port of
     its own and ends the way any reading does, a moment after its page lets go.
+    A link is the document and the heading the pane opens on.
     """
-    pane = reading.pane()
+    pane = reading.pane(*link) if link else reading.pane()
     bound = build_server(pane, port=0)
     threading.Thread(target=serve, args=(bound, pane), daemon=True).start()
     return f'http://{HOST}:{bound.server_port}/{pane.servername}'
@@ -301,6 +302,20 @@ def wanted_line(body):
         return int(body['line'])
     except (KeyError, TypeError) as error:
         raise ValueError('no line') from error
+
+
+def wanted_link(root, body):
+    """Return the document and heading a pane opens on, or raise ValueError.
+
+    A request that names no document asks for a pane on the one the page is
+    on, and gives None.
+    """
+    if 'name' not in body:
+        return None
+    document = resolve_inside(root, str(body['name']))
+    if document is None:
+        raise ValueError('no such document')
+    return document, body.get('slug')
 
 
 def wanted_place(root, body):
@@ -535,8 +550,10 @@ class Reading:
             if not self.holding:
                 self.alone = time.monotonic()
 
-    def pane(self):
-        """Return a reading of the document this one is on, for a second pane.
+    def pane(self, document=None, heading=None):
+        """Return a reading for a second pane, on this document or another.
+
+        A heading is given by its slug, and the pane's page is aimed at it.
 
         It reads the same tree and draws the same comparisons, so a link lands
         in either pane where it would in the other, and it shares the marks,
@@ -545,11 +562,14 @@ class Reading:
         so a box pressed in it is claimed with the vim warmed behind the page
         exactly as one pressed in the first pane is.
         """
-        pane = Reading(self.current, self.servername)
+        pane = Reading(document or self.current, self.servername)
         pane.marks = self.marks
         pane.root = self.root
+        pane.opened = str(pane.current.relative_to(pane.root))
         pane.titles = self.titles
         pane.versions = self.versions
+        if heading:
+            pane.aim_at(heading)
         return pane
 
 
@@ -650,7 +670,8 @@ class ReadingHandler(BaseHTTPRequestHandler):
                 )
                 self.send_json({'ok': True})
             elif self.path == '/api/pane':
-                self.send_json({'url': open_pane(self.reading)})
+                link = wanted_link(self.reading.root, body)
+                self.send_json({'url': open_pane(self.reading, link)})
             elif self.path == '/api/place':
                 document, place = wanted_place(self.reading.root, body)
                 save_place(document, place)

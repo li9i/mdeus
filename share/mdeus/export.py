@@ -46,14 +46,16 @@ window.fetch = (path) => {
   });
 };
 
-document.querySelector('.doc').addEventListener(
-  'click',
-  (event) => {
-    if (event.target.closest('a')) {
-      event.stopPropagation();
-    }
-  },
-  true
+['auxclick', 'click'].forEach((press) =>
+  document.querySelector('.doc').addEventListener(
+    press,
+    (event) => {
+      if (event.target.closest('a')) {
+        event.stopPropagation();
+      }
+    },
+    true
+  )
 );
 """
 

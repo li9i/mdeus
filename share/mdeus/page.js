@@ -80,6 +80,7 @@ const THEMES = [
 ];
 const TREE = 'file:///tree/';
 const VIM_IS_UP = 'Close vim first';
+const WHEEL_BUTTON = 1;
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 
 const controlsNode = document.querySelector('.controls');
@@ -611,6 +612,21 @@ function glideStart(key) {
   };
 }
 
+async function goTo({ name, slug }) {
+  if (doc.name !== name) {
+    await follow(name, true);
+  }
+  const target =
+    doc.name === name && docNode.querySelector(`[id="${CSS.escape(slug)}"]`);
+  if (!target) {
+    return;
+  }
+  landOn({
+    start: target.closest('.block').dataset.start,
+    top: controlsNode.getBoundingClientRect().bottom,
+  });
+}
+
 async function hold() {
   let response;
   try {
@@ -756,6 +772,14 @@ function landing(place) {
   return start === null ? null : { start, top: place.top };
 }
 
+function linkTarget(link) {
+  const href = link.getAttribute('href');
+  const name = href?.startsWith('#') ? doc.name : documentPath(href);
+  return name === null
+    ? null
+    : { name, slug: decodeURIComponent(link.hash.slice(1)) };
+}
+
 async function load() {
   const mark = anchor();
   const response = await fetch('/doc');
@@ -800,6 +824,22 @@ function nameWindow() {
   document.title = panes ? titles[active] : doc.path;
   if (framed) {
     parent.postMessage({ focused: document.hasFocus(), title: doc.path }, '*');
+  }
+}
+
+function onAuxClick(event) {
+  const link = event.target.closest('a');
+  const target =
+    link && event.button === WHEEL_BUTTON ? linkTarget(link) : null;
+  if (!target) {
+    return;
+  }
+  event.preventDefault();
+  closeCommand();
+  if (framed) {
+    parent.postMessage({ open: target }, '*');
+  } else {
+    openPanes('vs', target);
   }
 }
 
@@ -989,6 +1029,11 @@ function onPaneMessage(event) {
   const said = event.data;
   if (said.close) {
     closePanes();
+  } else if (said.open) {
+    const other = panes[1 - from];
+    other.contentWindow.postMessage(said, '*');
+    other.blur();
+    other.focus();
   } else if (said.move) {
     const way = MOVES[document.documentElement.dataset.panes];
     const to = way.indexOf(said.move);
@@ -1001,6 +1046,12 @@ function onPaneMessage(event) {
       active = from;
     }
     nameWindow();
+  }
+}
+
+function onParentMessage(event) {
+  if (event.source === parent) {
+    goTo(event.data.open);
   }
 }
 
@@ -1106,9 +1157,17 @@ function openCommand() {
   input.focus();
 }
 
-async function openPanes(way) {
+async function openPanes(way, target) {
+  if (editing) {
+    say(VIM_IS_UP);
+    return;
+  }
   await savePlace();
-  const response = await fetch('/api/pane', { method: 'POST' });
+  const response = await fetch('/api/pane', {
+    body: JSON.stringify(target),
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+  });
   if (!response.ok) {
     return;
   }
@@ -1270,8 +1329,6 @@ function run(said) {
     parent.postMessage({ close: true }, '*');
   } else if (panes) {
     closePanes();
-  } else if (editing) {
-    say(VIM_IS_UP);
   } else {
     openPanes(said);
   }
@@ -1443,8 +1500,9 @@ async function start() {
   window.addEventListener('pagehide', savePlace);
   window.addEventListener('scroll', onScroll);
   window.addEventListener('focus', nameWindow);
-  window.addEventListener('message', onPaneMessage);
+  window.addEventListener('message', framed ? onParentMessage : onPaneMessage);
   history.replaceState({ path: doc.name }, '');
+  docNode.addEventListener('auxclick', onAuxClick);
   docNode.addEventListener('click', onClick);
   docNode.addEventListener('change', onTick);
   docNode.addEventListener('contextmenu', onMenu);
@@ -1460,23 +1518,12 @@ function svgText(svg) {
   return new XMLSerializer().serializeToString(svg);
 }
 
-async function takeAim() {
+function takeAim() {
   if (!aim || aim.turn <= Number(sessionStorage.getItem(AIM_KEY))) {
     return;
   }
-  const { name, slug } = aim;
   sessionStorage.setItem(AIM_KEY, String(aim.turn));
-  if (doc.name !== name) {
-    await follow(name, true);
-  }
-  if (doc.name !== name || !headingIds.includes(slug)) {
-    return;
-  }
-  const block = document.getElementById(slug).closest('.block');
-  landOn({
-    start: block.dataset.start,
-    top: controlsNode.getBoundingClientRect().bottom,
-  });
+  goTo(aim);
 }
 
 function textNodes(block) {
