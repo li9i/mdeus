@@ -577,6 +577,11 @@ function foldSection(heading, folded) {
   }
 }
 
+function focusPane(pane) {
+  pane.blur();
+  pane.focus();
+}
+
 function follow(relative, push) {
   const arriving = arrive(relative, push);
   following = arriving.catch(() => {});
@@ -1032,13 +1037,12 @@ function onPaneMessage(event) {
   } else if (said.open) {
     const other = panes[1 - from];
     other.contentWindow.postMessage(said, '*');
-    other.blur();
-    other.focus();
+    focusPane(other);
   } else if (said.move) {
     const way = MOVES[document.documentElement.dataset.panes];
     const to = way.indexOf(said.move);
     if (to >= 0) {
-      panes[to].focus();
+      focusPane(panes[to]);
     }
   } else {
     titles[from] = said.title;
