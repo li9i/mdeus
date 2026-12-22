@@ -154,7 +154,7 @@ Run all of it after touching anything to do with the browser, the windows or vim
 
 92. Open a document in each of the five themes. The right end of the row of controls holds a `Copy path` button just before `Recent`, drawn exactly as `Contents` and `Full width` are when they are not pressed. Hovering it says `Copy the path of this file`. Tab to it and it takes the same focus ring as the other buttons in the row. The file name above the first heading is plain text.
 93. Press it and paste into a terminal. You get the full path, `/home/you/notes/plan.md` and not `notes/plan.md`. The button says `Copied` for a second and a half, then says `Copy path` again. Follow a link to another document and press it again: the path is the new document's. Write the file from an editor and the button is still there once, and still copies.
-94. `mdeus --print doc.md`, then open the file it names. The file name is there as plain text and the row has no `Copy path` button, since a printed copy does not carry the full path of the file it came from.
+94. `mdeus --print doc.md`, then open the file it names. The browser tab reads `doc.md`. The file name is there as plain text and the row has no `Copy path` button, since a printed copy does not carry the full path of the file it came from.
 
 
 ### Section links

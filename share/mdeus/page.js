@@ -825,7 +825,7 @@ function measureBar() {
 }
 
 function nameWindow() {
-  document.title = doc.path;
+  document.title = doc.path ?? doc.name;
   if (framed) {
     parent.postMessage({ focused: document.hasFocus(), title: doc.path }, '*');
   }
