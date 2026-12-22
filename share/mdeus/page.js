@@ -53,7 +53,12 @@ const SAVES = [
   { extension: 'svg', label: 'Save as SVG', type: 'image/svg+xml' },
   { extension: 'png', label: 'Save as PNG', type: 'image/png' },
 ];
-const SHORTCUTS = { c: 'contents', e: 'edit', i: 'middle', w: 'wide' };
+const SHORTCUTS = {
+  c: 'mdeus:contents',
+  e: 'mdeus:edit',
+  i: 'mdeus:middle',
+  w: 'mdeus:wide',
+};
 const SVG_STYLES = [
   'dominant-baseline',
   'fill',
@@ -134,7 +139,7 @@ function anchor() {
 }
 
 function applyEditing(now) {
-  const button = document.getElementById('edit');
+  const button = document.getElementById('mdeus:edit');
   if (button) {
     setPressed(button, now);
   }
@@ -219,10 +224,10 @@ function blockHtml(block) {
 
 function buildControls() {
   const label = document.createElement('label');
-  label.htmlFor = 'theme';
+  label.htmlFor = 'mdeus:theme';
   label.textContent = 'Theme';
   const select = document.createElement('select');
-  select.id = 'theme';
+  select.id = 'mdeus:theme';
   THEMES.forEach(([key, name]) => {
     const option = document.createElement('option');
     option.textContent = name;
@@ -238,11 +243,11 @@ function buildControls() {
   controlsNode.append(
     label,
     select,
-    toggleButton('wide', 'Full width', wide, onWide),
-    toggleButton('middle', 'Middle', middle, onMiddle)
+    toggleButton('mdeus:wide', 'Full width', wide, onWide),
+    toggleButton('mdeus:middle', 'Middle', middle, onMiddle)
   );
   if (doc.editable) {
-    controlsNode.append(toggleButton('edit', 'Edit', editing, onEdit));
+    controlsNode.append(toggleButton('mdeus:edit', 'Edit', editing, onEdit));
     lockEdit(framed);
   }
   const rightEnd = document.createElement('span');
@@ -259,7 +264,7 @@ function buildControls() {
     const recent = document.createElement('span');
     recent.className = 'recent';
     const recentButton = document.createElement('button');
-    recentButton.id = 'recent';
+    recentButton.id = 'mdeus:recent';
     recentButton.textContent = 'Recent';
     recentButton.title = 'Show the documents read lately';
     recentButton.type = 'button';
@@ -270,7 +275,7 @@ function buildControls() {
   const keys = document.createElement('span');
   keys.className = 'keys';
   const keysButton = document.createElement('button');
-  keysButton.id = 'keys';
+  keysButton.id = 'mdeus:keys';
   keysButton.textContent = 'Keys';
   keysButton.title = 'Show the keys of this page';
   keysButton.type = 'button';
@@ -395,7 +400,7 @@ function drawContents() {
   if (contentsOpen && enough) {
     docNode.insertAdjacentHTML('beforebegin', contentsHtml());
   }
-  let button = document.getElementById('contents');
+  let button = document.getElementById('mdeus:contents');
   if (!enough) {
     if (button) {
       button.remove();
@@ -403,8 +408,13 @@ function drawContents() {
     return;
   }
   if (!button) {
-    button = toggleButton('contents', 'Contents', contentsOpen, onContents);
-    controlsNode.insertBefore(button, document.getElementById('wide'));
+    button = toggleButton(
+      'mdeus:contents',
+      'Contents',
+      contentsOpen,
+      onContents
+    );
+    controlsNode.insertBefore(button, document.getElementById('mdeus:wide'));
   }
   setPressed(button, contentsOpen);
 }
@@ -812,7 +822,7 @@ async function load() {
 }
 
 function lockEdit(locked) {
-  const button = document.getElementById('edit');
+  const button = document.getElementById('mdeus:edit');
   if (button) {
     button.disabled = locked;
   }
@@ -1059,7 +1069,7 @@ function onPointerDown(event) {
   if (
     menu &&
     !menu.contains(event.target) &&
-    !event.target.closest('#keys, #recent')
+    !event.target.closest('[id="mdeus:keys"], [id="mdeus:recent"]')
   ) {
     closeMenu();
   }
