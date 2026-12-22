@@ -850,15 +850,11 @@ function onAuxClick(event) {
 
 function onClick(event) {
   const link = event.target.closest('a');
-  if (!link) {
-    return;
-  }
-  const relative = documentPath(link.getAttribute('href'));
-  if (relative === null) {
+  if (!link || documentPath(link.getAttribute('href')) === null) {
     return;
   }
   event.preventDefault();
-  follow(relative, true);
+  goTo(linkTarget(link));
 }
 
 function onContents() {
