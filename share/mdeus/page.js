@@ -42,10 +42,8 @@ const MARK_KEYS = ["'", '`', 'm'];
 const MARK_LETTER = /^[a-z]$/;
 const MARK_NOT_SET = 'Mark not set';
 const MERMAID = { startOnLoad: false };
-const MOVES = { sp: ['ArrowUp', 'ArrowDown'], vs: ['ArrowLeft', 'ArrowRight'] };
 const NOT_A_COMMAND = 'Not an editor command';
 const PAINT_RGBA = /^rgba\((.*), ([\d.]+)\)$/;
-const PANE_SHARE = 0.5;
 const PLACE_KEY = 'mdeus:place';
 const PLACE_SETTLE_MS = 500;
 const PNG_SCALE = 2;
@@ -59,6 +57,7 @@ const SHORTCUTS = {
   i: 'mdeus:middle',
   w: 'mdeus:wide',
 };
+const SPLITS = ['sp', 'vs'];
 const SVG_STYLES = [
   'dominant-baseline',
   'fill',
@@ -95,7 +94,6 @@ const foldedAt = new Set();
 const framed = window.parent !== window;
 const imageSizes = new Map();
 
-let active = 0;
 let aim = null;
 let commandLine = null;
 let contentsOpen = false;
@@ -112,13 +110,10 @@ let markKey = null;
 let menu = null;
 let middle = null;
 let mtime = null;
-let panes = null;
 let placeTimer = null;
-let seam = null;
 let sectionLines = new Set();
 let settling = false;
 let theme = null;
-let titles = [];
 let wide = null;
 
 function anchor() {
@@ -214,6 +209,18 @@ async function arrive(relative, push) {
   landOn(landing(doc.place));
 }
 
+async function askPanes(said) {
+  if (!framed) {
+    return;
+  }
+  if (editing) {
+    say(VIM_IS_UP);
+    return;
+  }
+  await savePlace();
+  parent.postMessage(said, '*');
+}
+
 function blockHtml(block) {
   return (
     `<div class="block" data-start="${block.line_start}" data-end="${block.line_end}">` +
@@ -248,7 +255,6 @@ function buildControls() {
   );
   if (doc.editable) {
     controlsNode.append(toggleButton('mdeus:edit', 'Edit', editing, onEdit));
-    lockEdit(framed);
   }
   const rightEnd = document.createElement('span');
   rightEnd.className = 'right-end';
@@ -312,18 +318,6 @@ function closeMenu() {
     menu.remove();
     menu = null;
   }
-}
-
-function closePanes() {
-  const place = panes[0].contentWindow.placeNow();
-  panes.forEach((pane) => pane.remove());
-  panes = null;
-  seam.remove();
-  seam = null;
-  delete document.documentElement.dataset.panes;
-  lockEdit(false);
-  nameWindow();
-  landOn(landing(place));
 }
 
 function contentsHtml() {
@@ -587,11 +581,6 @@ function foldSection(heading, folded) {
   }
 }
 
-function focusPane(pane) {
-  pane.blur();
-  pane.focus();
-}
-
 function follow(relative, push) {
   const arriving = arrive(relative, push);
   following = arriving.catch(() => {});
@@ -836,7 +825,7 @@ function measureBar() {
 }
 
 function nameWindow() {
-  document.title = panes ? titles[active] : doc.path;
+  document.title = doc.path;
   if (framed) {
     parent.postMessage({ focused: document.hasFocus(), title: doc.path }, '*');
   }
@@ -851,16 +840,18 @@ function onAuxClick(event) {
   }
   event.preventDefault();
   closeCommand();
-  if (framed) {
-    parent.postMessage({ open: target }, '*');
-  } else {
-    openPanes('vs', target);
-  }
+  askPanes({ open: target });
 }
 
 function onClick(event) {
   const link = event.target.closest('a');
-  if (!link || documentPath(link.getAttribute('href')) === null) {
+  if (!link) {
+    return;
+  }
+  if (documentPath(link.getAttribute('href')) === null) {
+    if (framed && parent.length === 1 && !linkTarget(link)) {
+      link.target = '_top';
+    }
     return;
   }
   event.preventDefault();
@@ -903,7 +894,8 @@ function onHighlight() {
 }
 
 function onKey(event) {
-  if (framed && event.altKey && event.key.startsWith('Arrow')) {
+  const split = framed && parent.length > 1;
+  if (split && event.altKey && event.key.startsWith('Arrow')) {
     event.preventDefault();
     parent.postMessage({ move: event.key }, '*');
     return;
@@ -1030,38 +1022,15 @@ function onMiddle(event) {
   saveState();
 }
 
-function onPaneMessage(event) {
-  const from = panes
-    ? panes.findIndex((pane) => pane.contentWindow === event.source)
-    : -1;
-  if (from < 0) {
+function onParentMessage(event) {
+  if (event.source !== parent) {
     return;
   }
   const said = event.data;
-  if (said.close) {
-    closePanes();
-  } else if (said.open) {
-    const other = panes[1 - from];
-    other.contentWindow.postMessage(said, '*');
-    focusPane(other);
-  } else if (said.move) {
-    const way = MOVES[document.documentElement.dataset.panes];
-    const to = way.indexOf(said.move);
-    if (to >= 0) {
-      focusPane(panes[to]);
-    }
+  if (said.open) {
+    goTo(said.open);
   } else {
-    titles[from] = said.title;
-    if (said.focused) {
-      active = from;
-    }
-    nameWindow();
-  }
-}
-
-function onParentMessage(event) {
-  if (event.source === parent) {
-    goTo(event.data.open);
+    lockEdit(said.split);
   }
 }
 
@@ -1091,21 +1060,6 @@ async function onRecent(event) {
     button.after(menu);
     placeRecent(menu);
   }
-}
-
-function onSeamDown(event) {
-  seam.setPointerCapture(event.pointerId);
-}
-
-function onSeamMove(event) {
-  if (!seam.hasPointerCapture(event.pointerId)) {
-    return;
-  }
-  sharePanes(
-    document.documentElement.dataset.panes === 'vs'
-      ? event.clientX / window.innerWidth
-      : event.clientY / window.innerHeight
-  );
 }
 
 function onScroll() {
@@ -1167,43 +1121,8 @@ function openCommand() {
   input.focus();
 }
 
-async function openPanes(way, target) {
-  if (editing) {
-    say(VIM_IS_UP);
-    return;
-  }
-  await savePlace();
-  const response = await fetch('/api/pane', {
-    body: JSON.stringify(target),
-    headers: { 'Content-Type': 'application/json' },
-    method: 'POST',
-  });
-  if (!response.ok) {
-    return;
-  }
-  const second = (await response.json()).url;
-  panes = [location.href, second].map((address) => {
-    const pane = document.createElement('iframe');
-    pane.className = 'pane';
-    pane.src = address;
-    return pane;
-  });
-  seam = document.createElement('div');
-  seam.className = 'seam';
-  seam.addEventListener('pointerdown', onSeamDown);
-  seam.addEventListener('pointermove', onSeamMove);
-  seam.addEventListener('lostpointercapture', () => panes[active].focus());
-  active = 1;
-  titles = [doc.path, doc.path];
-  document.documentElement.dataset.panes = way;
-  sharePanes(PANE_SHARE);
-  document.body.append(...panes, seam);
-  lockEdit(true);
-  panes[1].focus();
-}
-
 function placeNow() {
-  const mark = doc && !doc.gone && !settling && !panes ? anchor() : null;
+  const mark = doc && !doc.gone && !settling ? anchor() : null;
   return mark ? { name: doc.name, start: mark.start, top: mark.top } : null;
 }
 
@@ -1333,14 +1252,10 @@ function run(said) {
   if (!said) {
     return;
   }
-  if (!Object.hasOwn(MOVES, said)) {
-    say(`${NOT_A_COMMAND}: ${said}`);
-  } else if (framed) {
-    parent.postMessage({ close: true }, '*');
-  } else if (panes) {
-    closePanes();
+  if (SPLITS.includes(said)) {
+    askPanes({ split: said });
   } else {
-    openPanes(said);
+    say(`${NOT_A_COMMAND}: ${said}`);
   }
 }
 
@@ -1464,10 +1379,6 @@ function setPressed(button, on) {
   button.setAttribute('aria-pressed', on ? 'true' : 'false');
 }
 
-function sharePanes(share) {
-  document.documentElement.style.setProperty('--pane-share', `${share * 100}%`);
-}
-
 function sizeImages() {
   docNode.querySelectorAll('img').forEach((image) => {
     const size = imageSizes.get(image.src);
@@ -1504,13 +1415,11 @@ async function start() {
   }
   landOn(landing(keptPlace() || doc.place));
   takeAim();
-  if (!framed) {
-    window.addEventListener('pagehide', keepPlace);
-  }
+  window.addEventListener('pagehide', keepPlace);
   window.addEventListener('pagehide', savePlace);
   window.addEventListener('scroll', onScroll);
   window.addEventListener('focus', nameWindow);
-  window.addEventListener('message', framed ? onParentMessage : onPaneMessage);
+  window.addEventListener('message', onParentMessage);
   history.replaceState({ path: doc.name }, '');
   docNode.addEventListener('auxclick', onAuxClick);
   docNode.addEventListener('click', onClick);

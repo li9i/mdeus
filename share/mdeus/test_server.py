@@ -1563,19 +1563,19 @@ def test_a_second_pane_opens_on_the_document_the_first_is_showing():
     """A pane opens on the document the page is on, and can never open vim.
 
     The page is on a document a link led to, not the one the reading started
-    at, and the pane opens on that one. The pane's page is served under the
-    reading's own name and carries no Edit toggle, since vim belongs to the
-    first pane alone.
+    at, and the pane opens on that one. The address is that of the page itself
+    and not of a window of panes. The page carries no Edit toggle, since vim
+    belongs to the first pane alone.
     """
     root, port, reading, stop = start_reading(editable=True)
     try:
         fetch_json(port, '/doc?' + urlencode({'path': 'notes/other.md'}))
         address, stop_pane = start_pane(port)
         try:
-            assert address.path == f'/{SERVERNAME}', address.path
             status, content_type, page = fetch(address.port, address.path)
             assert status == 200, status
             assert content_type.startswith('text/html'), content_type
+            assert b'/assets/page.js' in page, page
             status, doc = fetch_json(address.port, '/doc')
             assert doc['name'] == 'notes/other.md', doc['name']
             assert doc['editable'] is False, doc['editable']
@@ -2312,8 +2312,19 @@ def test_missing_or_broken_state_falls_back_to_browser():
         stop()
 
 
-def test_page_is_served_under_the_reading_s_own_name():
-    """Every reading answers at its own name as well as at the root, and at no other name.
+def test_the_list_of_documents_opens_with_no_panes_around_it():
+    """The list closes its own window, which a page inside a pane cannot do."""
+    root, port, reading, stop = start_reading()
+    reading.recent = True
+    try:
+        page = fetch(port, f'/{SERVERNAME}')[2]
+        assert b'/assets/page.js' in page, page
+    finally:
+        stop()
+
+
+def test_the_window_opens_on_the_panes_under_the_reading_s_own_name():
+    """A reading serves its panes at its own name, its page at the root, no more.
 
     The browser names the window it puts up after the address it was given, and
     that name is how a reading picks its own page's window out of the desktop
@@ -2323,11 +2334,14 @@ def test_page_is_served_under_the_reading_s_own_name():
     """
     root, port, reading, stop = start_reading()
     try:
-        for path in ('/', f'/{SERVERNAME}'):
+        for path, script in (
+            ('/', b'/assets/page.js'), (f'/{SERVERNAME}', b'/assets/panes.js'),
+        ):
             status, content_type, page = fetch(port, path)
             assert status == 200, (path, status)
             assert content_type.startswith('text/html'), (path, content_type)
             assert f'<title>{root / "start.md"}</title>'.encode() in page, page[:200]
+            assert script in page, (path, page)
         assert fetch_json(port, '/MDEUSOTHER')[0] == 404, 'another reading was answered for'
     finally:
         stop()

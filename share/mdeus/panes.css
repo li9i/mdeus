@@ -1,0 +1,57 @@
+.pane {
+  border: 0;
+  box-sizing: border-box;
+  height: 100%;
+  left: 0;
+  position: fixed;
+  top: 0;
+  width: 100%;
+}
+
+.seam {
+  position: fixed;
+  z-index: 1;
+}
+
+@media print {
+  .pane,
+  .seam {
+    display: none;
+  }
+}
+
+[data-panes='sp'] .pane {
+  height: var(--pane-share);
+}
+
+[data-panes='sp'] .pane + .pane {
+  border-top: 1px solid #dcdcdc;
+  height: calc(100% - var(--pane-share));
+  top: var(--pane-share);
+}
+
+[data-panes='sp'] .seam {
+  cursor: row-resize;
+  height: 6px;
+  left: 0;
+  top: calc(var(--pane-share) - 3px);
+  width: 100%;
+}
+
+[data-panes='vs'] .pane {
+  width: var(--pane-share);
+}
+
+[data-panes='vs'] .pane + .pane {
+  border-left: 1px solid #dcdcdc;
+  left: var(--pane-share);
+  width: calc(100% - var(--pane-share));
+}
+
+[data-panes='vs'] .seam {
+  cursor: col-resize;
+  height: 100%;
+  left: calc(var(--pane-share) - 3px);
+  top: 0;
+  width: 6px;
+}

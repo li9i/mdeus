@@ -8,6 +8,9 @@ last left. This server watches the source file and tells the page the moment it
 is written, so a write from any editor is on the screen as soon as it lands on
 the disk.
 
+The window does not open on that page itself but on one that holds it in a
+pane, so a second pane can be put beside it without loading it again.
+
 A reading is either viewing, which is the page alone, or editing, which is the
 page with vim beside it. The page asks to move between the two through
 /api/edit, and this server does no more than record the asking and say what the
@@ -120,7 +123,7 @@ def open_pane(reading, link=None):
     pane = reading.pane(*link) if link else reading.pane()
     bound = build_server(pane, port=0)
     threading.Thread(target=serve, args=(bound, pane), daemon=True).start()
-    return f'http://{HOST}:{bound.server_port}/{pane.servername}'
+    return f'http://{HOST}:{bound.server_port}/'
 
 
 def page_html(title, state, head, body_tail=''):
@@ -147,6 +150,29 @@ def page_html(title, state, head, body_tail=''):
     <div class="controls"></div>
     <main class="doc"></main>
 {body_tail}  </body>
+</html>
+"""
+
+
+def panes_html(title):
+    """Return the page a reading's window opens on, which panes.js fills.
+
+    It holds the panes and nothing of the document. The themes are there for
+    printing, since what is printed is the document and not the window.
+    """
+    return f"""<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{escape(title)}</title>
+    <link rel="icon" href="{ICON_ROUTE}" />
+    <link rel="stylesheet" href="/assets/themes.css" />
+    <link rel="stylesheet" href="/assets/sync.css" />
+    <link rel="stylesheet" href="/assets/panes.css" />
+    <script src="/assets/panes.js" defer></script>
+  </head>
+  <body></body>
 </html>
 """
 
@@ -599,8 +625,10 @@ class ReadingHandler(BaseHTTPRequestHandler):
         """Answer a read. Even a refusal is JSON, so the page can decode every reply."""
         parts = urlsplit(self.path)
         path = parts.path
-        if path == '/' or path[1:] == self.reading.servername:
+        if path == '/':
             self.send_page()
+        elif path[1:] == self.reading.servername:
+            self.send_page() if self.reading.recent else self.send_panes()
         elif path == '/api/cursor' and self.reading.editing:
             self.send_json({
                 'clicks': self.reading.clicks,
@@ -907,6 +935,11 @@ class ReadingHandler(BaseHTTPRequestHandler):
             '    <script src="/assets/sync.js" defer></script>',
         ]
         page = page_html(self.full_path(), load_state(self.full_path()), '\n'.join(head))
+        self.send_bytes(page.encode('utf-8'), 'text/html')
+
+    def send_panes(self):
+        """Send the page that holds the panes, the first of them this reading's."""
+        page = panes_html(self.full_path())
         self.send_bytes(page.encode('utf-8'), 'text/html')
 
     def snapshot(self):
