@@ -113,7 +113,9 @@
 .wikipedia .recent-card,
 .wikipedia-classic .recent-card {
   box-sizing: border-box;
+  max-height: calc(100vh - var(--bar-height, 0px) - 3rem);
   max-width: 100%;
+  overflow-y: auto;
   white-space: normal;
   text-transform: none;
 }

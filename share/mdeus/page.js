@@ -1142,12 +1142,12 @@ function placeRecent(card) {
   const gap = parseFloat(getComputedStyle(controlsNode).columnGap);
   const row = controlsNode.getBoundingClientRect();
   const room = document.documentElement.clientWidth - row.right - 2 * gap;
-  const height = card.getBoundingClientRect().height;
+  const height = card.scrollHeight;
   card.classList.add('aside');
   card.style.left = `${row.width + gap}px`;
   card.style.maxWidth = `${room}px`;
-  const box = card.getBoundingClientRect();
-  if (box.width > room || box.height > height) {
+  const { width } = card.getBoundingClientRect();
+  if (width > room || card.scrollHeight > height) {
     card.classList.remove('aside');
     card.style.left = '';
     card.style.maxWidth = '';
