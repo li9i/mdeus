@@ -1299,7 +1299,7 @@ async function renderDiagram(source) {
     return null;
   }
   diagramsDrawn += 1;
-  return (await mermaid.render(`diagram-${diagramsDrawn}`, source)).svg;
+  return (await mermaid.render(`Diagram-${diagramsDrawn}`, source)).svg;
 }
 
 async function renderDiagrams() {
