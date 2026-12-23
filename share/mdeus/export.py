@@ -46,11 +46,14 @@ window.fetch = (path) => {
   });
 };
 
-['auxclick', 'click'].forEach((press) =>
+[
+  ['auxclick', 'a'],
+  ['click', 'a:not([href^="#"])'],
+].forEach(([press, link]) =>
   document.querySelector('.doc').addEventListener(
     press,
     (event) => {
-      if (event.target.closest('a')) {
+      if (event.target.closest(link)) {
         event.stopPropagation();
       }
     },
