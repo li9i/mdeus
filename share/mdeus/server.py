@@ -17,7 +17,8 @@ page with vim beside it. The page asks to move between the two through
 state is: the window and vim are the session's business, not this file's. The
 routes that speak to vim answer only while editing, and so do the two vim
 speaks back on: where its cursor is, and whether the vim now leaving is taking
-the whole reading with it or handing the page back.
+the whole reading with it or handing the page back. So does the one the page
+asks for the keyboard to go to vim on.
 
 The page holds the reading open by one request that is never answered, and the
 reading ends a moment after that request's connection drops. That connection is
@@ -495,6 +496,7 @@ class Reading:
         self.asked = threading.Event()
         self.asks = 0
         self.clicks = 0
+        self.crossing = False
         self.current = document.resolve()
         self.cursor = None
         self.drawn = threading.Event()
@@ -554,10 +556,12 @@ class Reading:
         self.asks += 1
         self.wanted = editing
         self.asked.set()
-        try:
-            os.write(self.said, b'.')
-        except OSError:
-            pass
+        self.wake()
+
+    def cross(self):
+        """Record that the page wants the keyboard to go to vim, and say so."""
+        self.crossing = True
+        self.wake()
 
     def hold(self):
         """Take the reading into a page's keeping."""
@@ -597,6 +601,13 @@ class Reading:
         if heading:
             pane.aim_at(heading)
         return pane
+
+    def wake(self):
+        """Wake a session waiting on its X connection."""
+        try:
+            os.write(self.said, b'.')
+        except OSError:
+            pass
 
 
 class ReadingHandler(BaseHTTPRequestHandler):
@@ -669,6 +680,9 @@ class ReadingHandler(BaseHTTPRequestHandler):
                 document, copied = wanted_copied(self.reading.root, body)
                 save_copied(document, copied)
                 self.send_json(copied)
+            elif self.path == '/api/cross' and self.reading.editing:
+                self.reading.cross()
+                self.send_json({'ok': True})
             elif self.path == '/api/drawn':
                 self.reading.drawn.set()
                 self.send_json({'ok': True})

@@ -331,9 +331,9 @@ class Returning(Desktop):
 
     The reading's window is the one window on it, in front and holding the
     keyboard, with the two panes inside it and the pointer resting on the page.
-    The events are what the desktop sends as the reader moves the keyboard to
-    vim with alt and the right arrow, goes to another window with alt and tab
-    and comes back the same way. Coming back is two events, recorded off the
+    The events are what the desktop sends as the reader, with the keyboard on
+    vim, goes to another window with alt and tab and comes back the same way.
+    Coming back is two events, recorded off the
     desktop this was written on: the keyboard is put on the reading's window
     while the desktop still holds the keyboard for its alt and tab, and the
     desktop then lets go of it. The first is also where the keyboard moves to
@@ -348,7 +348,6 @@ class Returning(Desktop):
         )
         super().__init__(holder)
         self.events = [
-            SimpleNamespace(type=X.KeyPress, detail=XK.XK_Right, time=0),
             SimpleNamespace(
                 type=X.FocusIn, window=holder,
                 mode=X.NotifyWhileGrabbed, detail=X.NotifyNonlinear,
@@ -387,6 +386,35 @@ class Returning(Desktop):
 
     def ungrab_keyboard(self, when):
         """Give the keyboard back, as a reading does once it has read a key."""
+
+
+class Pressing(Returning):
+    """A stand in for the desktop as a reader presses alt and an arrow.
+
+    The keyboard is on the page to begin with, as it is when a session opens.
+    A key let through to the pane it was pressed in is remembered.
+    """
+
+    def __init__(self, *arrows):
+        super().__init__()
+        self.events = [
+            SimpleNamespace(type=X.KeyPress, detail=arrow, time=0)
+            for arrow in arrows
+        ]
+        self.focus = self.panes['browser'].id
+        self.let_through = []
+        self.pressed = None
+
+    def allow_events(self, mode, when):
+        """Let the key just handed over through to the pane it was pressed in."""
+        assert mode == X.ReplayKeyboard, mode
+        self.let_through.append(self.pressed)
+
+    def next_event(self):
+        """Hand over the next key."""
+        event = super().next_event()
+        self.pressed = event.detail
+        return event
 
 
 class Pane:
@@ -1201,6 +1229,34 @@ def test_a_document_named_in_greek_names_its_window_like_any_other():
     assert renaming.page.panel == ['αρχή.md'], renaming.page.panel
 
 
+def hold_session(desktop, crossing=False):
+    """Run a session for one turn, which takes every event its desktop has.
+
+    Crossing is the page asking for the keyboard to go to vim, before any of
+    the events.
+    """
+    reading = SimpleNamespace(
+        asks=0, crossing=crossing, ends=False, heard=desktop.quiet, wanted=True
+    )
+    turns = iter([None])
+    vim = SimpleNamespace(poll=lambda: next(turns, 0), stdout=desktop.quiet)
+    try:
+        window.hold(
+            desktop, desktop.page, desktop.panes, None, vim, reading,
+            threading.Event(),
+        )
+    finally:
+        os.close(desktop.quiet)
+        os.close(desktop.loud)
+
+
+def test_a_page_with_nothing_to_go_forward_to_hands_the_keyboard_to_vim():
+    """The page asking to cross puts the keyboard on vim."""
+    desktop = Pressing()
+    hold_session(desktop, crossing=True)
+    assert desktop.focus == desktop.panes['vim'].id, desktop.focus
+
+
 def test_a_reading_come_back_to_by_alt_and_tab_types_where_it_was_left():
     """Alt and tab back to a reading puts the keyboard on the pane it left.
 
@@ -1212,21 +1268,24 @@ def test_a_reading_come_back_to_by_alt_and_tab_types_where_it_was_left():
     came back typing into the page.
     """
     desktop = Returning()
-    vim = SimpleNamespace(
-        poll=lambda: None if desktop.events else 0, stdout=desktop.quiet
-    )
-    reading = SimpleNamespace(
-        asks=0, ends=False, heard=desktop.quiet, wanted=True
-    )
-    try:
-        window.hold(
-            desktop, desktop.page, desktop.panes, None, vim, reading,
-            threading.Event(),
-        )
-    finally:
-        os.close(desktop.quiet)
-        os.close(desktop.loud)
+    hold_session(desktop, crossing=True)
     assert desktop.focus == desktop.panes['vim'].id, desktop.focus
+
+
+def test_alt_and_an_arrow_on_the_page_is_left_to_the_page():
+    """Alt and an arrow pressed on the page goes back or forward there."""
+    desktop = Pressing(XK.XK_Left, XK.XK_Right)
+    hold_session(desktop)
+    assert desktop.let_through == [XK.XK_Left, XK.XK_Right], desktop.let_through
+    assert desktop.focus == desktop.panes['browser'].id, desktop.focus
+
+
+def test_alt_and_the_left_arrow_in_vim_moves_the_keyboard_to_the_page():
+    """Alt and the left arrow pressed in vim is the way back to the page."""
+    desktop = Pressing(XK.XK_Left)
+    hold_session(desktop, crossing=True)
+    assert desktop.let_through == [], desktop.let_through
+    assert desktop.focus == desktop.panes['browser'].id, desktop.focus
 
 
 if __name__ == '__main__':

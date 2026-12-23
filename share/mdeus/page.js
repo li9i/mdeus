@@ -32,6 +32,7 @@ const KEY_GROUPS = [
       ['h', 'highlight the selected words'],
       [':vs', 'split the page side by side'],
       [':sp', 'split the page one above the other'],
+      ['alt left/right', 'back or forward'],
       ['alt arrow', 'move the keyboard to the other half'],
       ['esc', 'close a menu or the command line'],
     ],
@@ -918,6 +919,16 @@ function onKey(event) {
   if (split && event.altKey && event.key.startsWith('Arrow')) {
     event.preventDefault();
     parent.postMessage({ move: event.key }, '*');
+    return;
+  }
+  if (
+    editing &&
+    event.altKey &&
+    event.key === 'ArrowRight' &&
+    !parent.navigation?.canGoForward
+  ) {
+    event.preventDefault();
+    fetch('/api/cross', { method: 'POST' }).catch(() => {});
     return;
   }
   if (event.altKey || event.ctrlKey || event.metaKey) {

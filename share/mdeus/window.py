@@ -43,7 +43,8 @@ manager would have done falls here. The panes are laid out again whenever the
 container is resized, the seam between them is dragged with the pointer, and
 the keyboard is handed from one pane to the other on a click, which is how the
 desktop is set to hand it between windows, or on alt and an arrow, which is the
-way across for a reader who has not reached for the pointer. The title is the
+way across for a reader who has not reached for the pointer. On the page those
+keys go back and forward first, as they do in a browser. The title is the
 same sort of work: the desktop can see none of the panes, so the reading takes
 the page's own title for its own, and following a link in the browser renames
 the window on the panel with it.
@@ -579,7 +580,9 @@ def grab_switch(d, container):
     """Ask for the two keys that hand the keyboard from one pane to the other.
 
     Alt and an arrow, left for the page and right for vim, which is the order
-    the two panes stand in. The panes are one window as far as the desktop is
+    the two panes stand in. On the page the two go back and forward instead, and
+    the page asks for the keyboard to go to vim where it has nothing to go
+    forward to. The panes are one window as far as the desktop is
     concerned, so nothing outside the reading can hand the keyboard between
     them, and a click was the only way across until now.
 
@@ -589,10 +592,10 @@ def grab_switch(d, container):
     the keyboard on a window of its own inside itself, which browsers commonly
     do, and covers the moment either pane is missing.
 
-    Taking the key is also what keeps it from the pane it was pressed in. Alt
-    and the right arrow is the browser's own way forward through the pages it
-    has been shown, so a reading that merely listened for the key would hand the
-    keyboard to vim and send the page off to whatever it was showing before.
+    Taking the key is also what keeps it from vim, where it would move the
+    cursor. The keyboard is held still from the moment the key is taken until
+    the reading answers, so that a key pressed on the page can be let through to
+    it as though it had never been taken.
 
     Each lock key makes a different set of modifiers, exactly as it does for the
     clicks a pane is handed the keyboard by, so the pair is asked for under each
@@ -602,7 +605,7 @@ def grab_switch(d, container):
         for modifiers in locked():
             container.grab_key(
                 keycode, X.Mod1Mask | modifiers, True,
-                X.GrabModeAsync, X.GrabModeAsync,
+                X.GrabModeAsync, X.GrabModeSync,
             )
 
 
@@ -749,11 +752,12 @@ def hold(d, container, panes, divider, vim, reading, ending):
     clicks, and from then on they arrive here and name their own pane.
 
     Alt and an arrow is the third road, and the one that needs no pointer at
-    all: left for the page, right for vim, from whichever pane the keyboard is
-    on at the time. It arrives as a key rather than as a click because it was
-    asked for on the container, so the pane it was pressed in never sees it, and
-    the keyboard is handed straight back so that whatever else is typed while
-    alt is still down goes where it was always going.
+    all. In vim the left arrow goes to the page. It arrives as a key rather than
+    as a click because it was asked for on the container, so vim never sees it,
+    and the keyboard is handed straight back so that whatever else is typed
+    while alt is still down goes where it was always going. On the page both
+    arrows are let through, since there they go back and forward, and the page
+    asks to cross to vim when the right arrow has nothing to go forward to.
 
     Coming back to the reading by alt and tab names no pane at all, and the
     pointer says nothing about which one was meant, since it rests wherever it
@@ -803,6 +807,10 @@ def hold(d, container, panes, divider, vim, reading, ending):
             continue
         keep_focus(d, container, panes, focused)
         wait([d, reading.heard, vim.stdout], POLL)
+        if reading.crossing:
+            reading.crossing = False
+            focused = 'vim'
+            focus_pane(d, panes, focused)
         while d.pending_events():
             event = d.next_event()
             if event.type == X.ButtonPress:
@@ -831,6 +839,9 @@ def hold(d, container, panes, divider, vim, reading, ending):
                 elif event.mode == X.NotifyWhileGrabbed:
                     focus_pane(d, panes, focused)
             elif event.type == X.KeyPress and event.detail in switching:
+                if focused == 'browser':
+                    d.allow_events(X.ReplayKeyboard, event.time)
+                    continue
                 d.ungrab_keyboard(event.time)
                 focused = switching[event.detail]
                 focus_pane(d, panes, focused)

@@ -2722,6 +2722,20 @@ def test_the_vim_routes_answer_only_while_editing():
         stop()
 
 
+def test_the_page_asks_for_the_keyboard_to_go_to_vim_while_vim_is_up():
+    """Asking to cross is recorded and wakes the session, only while editing."""
+    root, port, reading, stop = start_reading(editable=True)
+    try:
+        assert fetch_json(port, '/api/cross', 'POST')[0] == 404
+        assert not reading.crossing, 'a reading with no vim up was to cross'
+        reading.editing = True
+        assert fetch_json(port, '/api/cross', 'POST')[0] == 200
+        assert reading.crossing, 'the reading did not hear the page'
+        assert said_down(reading), 'the session was left asleep'
+    finally:
+        stop()
+
+
 def test_vim_leaving_on_a_write_and_quit_ends_the_reading():
     """vim's goodbye is recorded, and only a vim the reading has open may say it.
 

@@ -62,7 +62,15 @@ function onMessage(event) {
   const said = event.data;
   if (said.move) {
     const to = MOVES[root.dataset.panes].indexOf(said.move);
-    if (to >= 0) {
+    if (from === 0 && said.move === 'ArrowLeft') {
+      history.back();
+    } else if (
+      from === 0 &&
+      said.move === 'ArrowRight' &&
+      window.navigation?.canGoForward
+    ) {
+      history.forward();
+    } else if (to >= 0) {
       focusPane(panes[to]);
     }
   } else if (said.open) {
