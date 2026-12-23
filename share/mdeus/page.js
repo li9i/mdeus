@@ -206,7 +206,7 @@ async function arrive(relative, push) {
   drawDocument();
   drawContents();
   window.scrollTo(0, 0);
-  landOn(landing(doc.place));
+  landOn(landing(history.state.place ?? doc.place));
 }
 
 async function askPanes(said) {
@@ -683,6 +683,13 @@ function isSection(block) {
   return sectionLines.has(Number(block.dataset.start));
 }
 
+function jumpTo(hash) {
+  keepEntry();
+  history.pushState(null, '', hash);
+  location.replace(hash);
+  history.replaceState({ path: doc.name, place: placeNow() }, '');
+}
+
 async function jumpToMark(letter) {
   const query = new URLSearchParams({ letter, name: doc.name });
   const response = await fetch(`/api/mark?${query}`);
@@ -691,6 +698,13 @@ async function jumpToMark(letter) {
     return;
   }
   landOn(landing(await response.json()));
+}
+
+function keepEntry() {
+  const place = placeNow();
+  if (place && history.state?.path === place.name) {
+    history.replaceState({ path: place.name, place }, '');
+  }
 }
 
 function keepImageSizes() {
@@ -846,6 +860,11 @@ function onAuxClick(event) {
 function onClick(event) {
   const link = event.target.closest('a');
   if (!link) {
+    return;
+  }
+  if (linkTarget(link)?.name === doc.name && link.href.includes('#')) {
+    event.preventDefault();
+    jumpTo(link.hash || '#');
     return;
   }
   if (documentPath(link.getAttribute('href')) === null) {
@@ -1045,7 +1064,12 @@ function onPointerDown(event) {
 }
 
 function onPop(event) {
-  if (event.state && event.state.path !== doc.name) {
+  if (!event.state) {
+    return;
+  }
+  if (event.state.path === doc.name) {
+    landOn(landing(event.state.place));
+  } else {
     follow(event.state.path, false);
   }
 }
@@ -1295,6 +1319,7 @@ function saveHighlights() {
 
 function savePlace() {
   window.clearTimeout(placeTimer);
+  keepEntry();
   const place = placeNow();
   if (!place || doc.diff) {
     return;
@@ -1422,9 +1447,9 @@ async function start() {
   window.addEventListener('message', onParentMessage);
   history.replaceState({ path: doc.name }, '');
   docNode.addEventListener('auxclick', onAuxClick);
-  docNode.addEventListener('click', onClick);
   docNode.addEventListener('change', onTick);
   docNode.addEventListener('contextmenu', onMenu);
+  document.addEventListener('click', onClick);
   document.addEventListener('pointerdown', onPointerDown);
   document.addEventListener('keydown', onKey);
   document.addEventListener('keyup', onKeyUp);
