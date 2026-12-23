@@ -88,6 +88,10 @@ function onMessage(event) {
   }
 }
 
+function onPop() {
+  panes[0].contentWindow.postMessage({ step: true }, '*');
+}
+
 function onSeamDown(event) {
   seam.setPointerCapture(event.pointerId);
 }
@@ -138,4 +142,5 @@ function tellSplit(split) {
 window.addEventListener('afterprint', onAfterPrint);
 window.addEventListener('beforeprint', onBeforePrint);
 window.addEventListener('message', onMessage);
+window.addEventListener('popstate', onPop);
 addPane(PAGE);

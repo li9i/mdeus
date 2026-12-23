@@ -93,6 +93,7 @@ const docNode = document.querySelector('.doc');
 const foldedAt = new Set();
 const framed = window.parent !== window;
 const imageSizes = new Map();
+const steps = framed && !window.frameElement ? null : parent.history;
 
 let aim = null;
 let commandLine = null;
@@ -201,12 +202,12 @@ async function arrive(relative, push) {
   foldedAt.clear();
   mtime = doc.mtime;
   if (push) {
-    history.pushState({ path: doc.name }, '');
+    steps?.pushState({ path: doc.name }, '');
   }
   drawDocument();
   drawContents();
   window.scrollTo(0, 0);
-  landOn(landing(history.state.place ?? doc.place));
+  landOn(landing(steps?.state.place ?? doc.place));
 }
 
 async function askPanes(said) {
@@ -685,9 +686,9 @@ function isSection(block) {
 
 function jumpTo(hash) {
   keepEntry();
-  history.pushState(null, '', hash);
+  steps?.pushState({ path: doc.name }, '');
   location.replace(hash);
-  history.replaceState({ path: doc.name, place: placeNow() }, '');
+  steps?.replaceState({ path: doc.name, place: placeNow() }, '');
 }
 
 async function jumpToMark(letter) {
@@ -702,8 +703,8 @@ async function jumpToMark(letter) {
 
 function keepEntry() {
   const place = placeNow();
-  if (place && history.state?.path === place.name) {
-    history.replaceState({ path: place.name, place }, '');
+  if (place && steps?.state?.path === place.name) {
+    steps.replaceState({ path: place.name, place }, '');
   }
 }
 
@@ -1048,6 +1049,8 @@ function onParentMessage(event) {
   const said = event.data;
   if (said.open) {
     goTo(said.open);
+  } else if (said.step) {
+    takeStep();
   } else {
     lockEdit(said.split);
   }
@@ -1064,13 +1067,8 @@ function onPointerDown(event) {
 }
 
 function onPop(event) {
-  if (!event.state) {
-    return;
-  }
-  if (event.state.path === doc.name) {
-    landOn(landing(event.state.place));
-  } else {
-    follow(event.state.path, false);
+  if (event.state) {
+    takeStep();
   }
 }
 
@@ -1445,7 +1443,9 @@ async function start() {
   window.addEventListener('scroll', onScroll);
   window.addEventListener('focus', nameWindow);
   window.addEventListener('message', onParentMessage);
-  history.replaceState({ path: doc.name }, '');
+  if (steps?.state?.path !== doc.name) {
+    steps?.replaceState({ path: doc.name }, '');
+  }
   docNode.addEventListener('auxclick', onAuxClick);
   docNode.addEventListener('change', onTick);
   docNode.addEventListener('contextmenu', onMenu);
@@ -1468,6 +1468,16 @@ function takeAim() {
   }
   sessionStorage.setItem(AIM_KEY, String(aim.turn));
   goTo(aim);
+}
+
+async function takeStep() {
+  await following;
+  const { path, place } = steps.state;
+  if (path === doc.name) {
+    landOn(landing(place));
+  } else {
+    follow(path, false);
+  }
 }
 
 function textNodes(block) {
