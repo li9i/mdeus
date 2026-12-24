@@ -258,6 +258,14 @@
   text-transform: none;
 }
 
+.copying .doc .math-drawn {
+  display: none;
+}
+
+.copying .doc .math [hidden] {
+  display: inline;
+}
+
 .doc .diff ins .math-drawn,
 .doc .diff del .math-drawn {
   background: inherit;

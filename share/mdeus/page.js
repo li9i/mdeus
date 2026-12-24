@@ -6,11 +6,12 @@ const COPIED_MS = 1500;
 const DIAGRAM = 'pre > code.language-mermaid:not(.diff *)';
 const DOLLARS = '$$';
 const EQUATION = '.math';
+const EQUATION_DRAWN = '.math-drawn';
 const GLIDE_MS_PER_LINE = 30;
 const GLIDES = { j: 1, k: -1 };
 const HEADINGS = 'h1, h2, h3, h4, h5, h6';
 const HIGHLIGHT_KEY = 'h';
-const HIGHLIGHT_SKIPPED = 'button, svg, .diagram, .math-drawn';
+const HIGHLIGHT_SKIPPED = `button, svg, .diagram, ${EQUATION_DRAWN}`;
 const KEY_GROUPS = [
   [
     'Move',
@@ -913,6 +914,39 @@ function onContents() {
   saveState();
 }
 
+function onCopy(event) {
+  const selection = window.getSelection();
+  if (selection.isCollapsed) {
+    return;
+  }
+  const range = selection.getRangeAt(0);
+  const opening = range.startContainer;
+  const cut = (opening.closest ? opening : opening.parentElement).closest(
+    EQUATION_DRAWN
+  );
+  if (cut) {
+    range.setStartBefore(cut.parentElement);
+  }
+  const copied = document.createElement('div');
+  copied.append(range.cloneContents());
+  const equations = copied.querySelectorAll(EQUATION_DRAWN);
+  if (!equations.length) {
+    return;
+  }
+  equations.forEach((equation) => {
+    equation.previousElementSibling.hidden = false;
+    equation.remove();
+  });
+  copied.querySelectorAll('button').forEach((button) => button.remove());
+  const root = document.documentElement;
+  root.classList.add('copying');
+  const text = selection.toString();
+  root.classList.remove('copying');
+  event.clipboardData.setData('text/html', copied.innerHTML);
+  event.clipboardData.setData('text/plain', text);
+  event.preventDefault();
+}
+
 function onEdit() {
   fetch('/api/edit', {
     body: JSON.stringify({ editing: !editing }),
@@ -1489,6 +1523,7 @@ async function start() {
   docNode.addEventListener('change', onTick);
   docNode.addEventListener('contextmenu', onMenu);
   document.addEventListener('click', onClick);
+  document.addEventListener('copy', onCopy);
   document.addEventListener('pointerdown', onPointerDown);
   document.addEventListener('keydown', onKey);
   document.addEventListener('keyup', onKeyUp);
