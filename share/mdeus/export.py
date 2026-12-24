@@ -14,10 +14,10 @@ document by the short script below, and everything else it would ask for is
 refused. Changing the theme or opening the contents list therefore affects
 that one file and stores nothing.
 
-A copy leaves out the two scripts that draw a mermaid diagram and an equation.
-The first is megabytes and the second brings twenty fonts with it, and a copy
-would carry them whatever it held. So a diagram in a copy reads as the fence it
-was written as, and an equation as its LaTeX.
+The one script a reading loads that no copy carries is the one that draws a
+mermaid diagram. It is megabytes, so a diagram in a copy reads as the fence it
+was written as. KaTeX, which draws the equations, is carried with its fonts by
+a copy of a document that has an equation in it, and by no other copy.
 
 Links to other markdown documents are left exactly as they were written. There
 is nothing behind the file to render a target, so following one is the
@@ -28,6 +28,7 @@ import base64
 import hashlib
 import json
 import mimetypes
+import re
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import unquote
@@ -37,6 +38,9 @@ from server import ASSET_DIR, page_html, resolve_inside
 from state import load_copied, load_highlights, load_state
 
 CACHE_DIR = Path.home() / '.cache' / 'mdeus'
+EQUATION = 'class="math"'
+FONT = re.compile(r'src:url\(([^)]+\.woff2)\)[^}]*')
+KATEX_DIR = ASSET_DIR / 'katex'
 STUB = """\
 window.fetch = (path) => {
   const answers = { '/doc': DOC };
@@ -103,15 +107,39 @@ def embedded_image(root):
     return embed
 
 
+def katex_script():
+    """Return the script that draws equations, under the licence it asks for."""
+    licence = (KATEX_DIR / 'LICENSE').read_text(encoding='utf-8')
+    script = (KATEX_DIR / 'katex.min.js').read_text(encoding='utf-8')
+    return f'    <script>\n/*\n{licence}*/\n{script}\n    </script>\n'
+
+
+def katex_styles():
+    """Return the stylesheet equations are drawn with, its fonts inside it.
+
+    The stylesheet names each font in three formats. Every browser takes the
+    first, so that one is written in as bytes and the other two are dropped.
+    """
+    styles = (KATEX_DIR / 'katex.min.css').read_text(encoding='utf-8')
+    return FONT.sub(
+        lambda found: f'src:url({data_uri(KATEX_DIR / found.group(1))})', styles
+    )
+
+
 def printed_page(document):
     """Return the whole file: the reading page, its stylesheet, and the document."""
     styles = (ASSET_DIR / 'themes.css').read_text(encoding='utf-8')
     page = (ASSET_DIR / 'page.js').read_text(encoding='utf-8')
+    drawing = ''
+    if any(EQUATION in block['html'] for block in document['blocks']):
+        styles = f'{katex_styles()}\n{styles}'
+        drawing = katex_script()
     return page_html(
         document['name'],
         document['state'],
         f'    <style>\n{styles}\n    </style>',
         f'    <script>\n{stub_script(document)}\n    </script>\n'
+        f'{drawing}'
         f'    <script>\n{page}\n    </script>\n',
     )
 

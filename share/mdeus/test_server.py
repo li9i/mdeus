@@ -2106,6 +2106,37 @@ def test_export_boxes_cannot_be_pressed():
         stop()
 
 
+def test_export_carries_katex_only_with_an_equation():
+    """A copy of a document with an equation carries all that draws it.
+
+    That is KaTeX's script and licence whole and each of its fonts as bytes,
+    with no address left for the browser to fetch. A copy of a document
+    without an equation carries none of it.
+    """
+    root, stop = start_export()
+    try:
+        source = root / 'equation.md'
+        katex = server.ASSET_DIR / 'katex'
+        script = (katex / 'katex.min.js').read_text(encoding='utf-8')
+        licence = (katex / 'LICENSE').read_text(encoding='utf-8')
+        source.write_text('Where $a_1$ holds.\n', encoding='utf-8')
+        printed = export.write_export(source).read_text(encoding='utf-8')
+        assert script in printed, 'the copy lacks the script'
+        assert licence in printed, 'the copy lacks the licence'
+        fonts = sorted((katex / 'fonts').iterdir())
+        assert fonts, katex
+        for font in fonts:
+            carried = base64.b64encode(font.read_bytes()).decode('ascii')
+            assert carried in printed, f'the copy lacks {font.name}'
+        assert 'url(fonts/' not in printed, 'the copy names a file'
+        source.write_text('It costs $5.\n', encoding='utf-8')
+        plain = export.write_export(source).read_text(encoding='utf-8')
+        assert script not in plain, 'a copy with no equation has the script'
+        assert 'KaTeX_Main' not in plain, 'a copy with no equation has a font'
+    finally:
+        stop()
+
+
 def test_export_carries_no_finer_marks():
     """A printed copy leaves the parts inside a block unmarked.
 
@@ -2182,29 +2213,6 @@ def test_export_leaves_a_diagram_as_its_source():
         script = server.ASSET_DIR / 'mermaid.min.js'
         opening = script.read_text(encoding='utf-8')[:200]
         assert opening not in printed, 'the copy carries the script'
-    finally:
-        stop()
-
-
-def test_export_leaves_an_equation_as_its_source():
-    """A printed copy shows an equation as the LaTeX it was written as.
-
-    A copy carries none of KaTeX, neither its script nor its stylesheet.
-    """
-    root, stop = start_export()
-    try:
-        source = root / 'equation.md'
-        source.write_text(
-            'Where $a_{1}\\,b_{2}$ holds.\n\n$$x \\\\ y$$\n', encoding='utf-8'
-        )
-        printed = export.write_export(source).read_text(encoding='utf-8')
-        baked = json.dumps('$a_{1}\\,b_{2}$')[1:-1]
-        assert baked in printed, printed[-600:]
-        assert json.dumps('$$x \\\\ y$$')[1:-1] in printed, printed[-600:]
-        for name in ('katex.min.js', 'katex.min.css'):
-            shipped = server.ASSET_DIR / 'katex' / name
-            opening = shipped.read_text(encoding='utf-8')[:200]
-            assert opening not in printed, f'the copy carries {name}'
     finally:
         stop()
 
