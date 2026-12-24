@@ -1440,6 +1440,33 @@ def test_a_reading_draws_diagrams_with_a_script_it_serves_itself():
         stop()
 
 
+def test_a_reading_draws_equations_with_files_it_serves_itself():
+    """The page asks this server for all that draws an equation.
+
+    That is KaTeX's script, its stylesheet and each font the stylesheet names
+    first. The script is named before page.js, since page.js draws the
+    document as it starts.
+    """
+    root, port, reading, stop = start_reading()
+    try:
+        page = fetch(port, '/')[2].decode('utf-8')
+        script = '<script src="/assets/katex/katex.min.js" defer></script>'
+        assert script in page, page[:600]
+        assert page.index(script) < page.index('/assets/page.js'), page[:600]
+        styles = '/assets/katex/katex.min.css'
+        assert f'<link rel="stylesheet" href="{styles}" />' in page, page[:600]
+        css = fetch(port, styles)[2].decode('utf-8')
+        fonts = re.findall(r'src:url\(([^)]+)\)', css)
+        assert fonts, css[:300]
+        for name in ['katex.min.js'] + fonts:
+            status, _, data = fetch(port, f'/assets/katex/{name}')
+            assert status == 200, (name, status)
+            shipped = (server.ASSET_DIR / 'katex' / name).read_bytes()
+            assert data == shipped, f'{name} was not sent whole'
+    finally:
+        stop()
+
+
 def test_a_slug_after_the_document_aims_the_page_at_it():
     """A name with # and a slug opens the document, aimed at the slug.
 
@@ -2155,6 +2182,29 @@ def test_export_leaves_a_diagram_as_its_source():
         script = server.ASSET_DIR / 'mermaid.min.js'
         opening = script.read_text(encoding='utf-8')[:200]
         assert opening not in printed, 'the copy carries the script'
+    finally:
+        stop()
+
+
+def test_export_leaves_an_equation_as_its_source():
+    """A printed copy shows an equation as the LaTeX it was written as.
+
+    A copy carries none of KaTeX, neither its script nor its stylesheet.
+    """
+    root, stop = start_export()
+    try:
+        source = root / 'equation.md'
+        source.write_text(
+            'Where $a_{1}\\,b_{2}$ holds.\n\n$$x \\\\ y$$\n', encoding='utf-8'
+        )
+        printed = export.write_export(source).read_text(encoding='utf-8')
+        baked = json.dumps('$a_{1}\\,b_{2}$')[1:-1]
+        assert baked in printed, printed[-600:]
+        assert json.dumps('$$x \\\\ y$$')[1:-1] in printed, printed[-600:]
+        for name in ('katex.min.js', 'katex.min.css'):
+            shipped = server.ASSET_DIR / 'katex' / name
+            opening = shipped.read_text(encoding='utf-8')[:200]
+            assert opening not in printed, f'the copy carries {name}'
     finally:
         stop()
 

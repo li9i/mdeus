@@ -87,6 +87,24 @@ A written [link](http://example.com/page) and `https://example.com/code`.
 Not addresses: run install.sh, read notes/other.md, on the example.com host.
 """
 
+EQUATION_FIXTURE = r"""# The role of $m_1$
+
+$k$ is 3 and $a_{1}\,b_{2}$ is $\{x\}$, in *one* line.
+
+$$J = \begin{pmatrix} a & b \\ c & d \end{pmatrix}$$
+
+> $$
+> x
+> + y
+> $$
+
+* an item
+
+  $$z$$
+
+Words $$w$$ in a line.
+"""
+
 EMOJI_FIXTURE = """\
 Shipped :tada: with a :+1: and an unknown :nonesuch: left alone.
 
@@ -369,6 +387,22 @@ def test_a_comparison_marks_the_words_that_changed_where_they_stand():
     assert rendered['outline'] == [], rendered['outline']
 
 
+def test_a_comparison_marks_an_equation_in_a_line_whole():
+    """An equation in a line of text is marked whole, never cut inside.
+
+    The words on either side of it stay outside it, and an equation the two
+    versions share carries no mark. One on lines of its own is marked by its
+    words, since nothing stands beside it to be drawn in.
+    """
+    old = 'So now the $a + 2$ goes on, with $m_k$.\n\n$$J = b + c$$\n'
+    new = 'So now the $a + 3$ went on, with $m_k$.\n\n$$J = b + d$$\n'
+    html = render.joined_html(render.render_diff(old, new)['blocks'])
+    assert '<ins><span class="math">$a + 3$</span> went</ins>' in html, html
+    assert '<del><span class="math">$a + 2$</span> goes</del>' in html, html
+    assert 'with <span class="math">$m_k$</span>.' in html, html
+    assert '$$J = b + <ins>d$$</ins> <del>c$$</del>' in html, html
+
+
 def test_a_comparison_puts_a_deleted_block_after_the_one_it_followed():
     """A block only the older version has stands after its neighbour.
 
@@ -565,6 +599,58 @@ def test_emoji_shortcodes_become_characters():
     assert '<code>:tada:</code>' in code_and_link['html'], code_and_link
     assert '>\N{PARTY POPPER}</a>' in code_and_link['html'], code_and_link
     assert '10:30:45' in clock['html'], clock
+
+
+def test_equations_are_kept_as_they_were_written():
+    """The text between dollars reaches the page with nothing in it read."""
+    blocks = render.render_blocks(EQUATION_FIXTURE)
+    heading, prose, matrix, quote, item, line = [
+        block['html'] for block in blocks
+    ]
+    assert '<span class="math">$m_1$</span>' in heading, heading
+    assert '<span class="math">$k$</span> is 3' in prose, prose
+    assert r'<span class="math">$a_{1}\,b_{2}$</span>' in prose, prose
+    assert r'<span class="math">$\{x\}$</span>' in prose, prose
+    assert '<em>one</em>' in prose, prose
+    assert matrix == (
+        r'<p class="math">$$J = \begin{pmatrix} a &amp; b \\ c &amp; d '
+        '\\end{pmatrix}$$</p>\n'
+    ), matrix
+    assert '<p class="math">$$\nx\n+ y\n$$</p>' in quote, quote
+    assert '<p class="math">$$z$$</p>' in item, item
+    assert 'Words <span class="math">$$w$$</span> in' in line, line
+    assert blocks[3]['line_start'] == 7, blocks[3]
+    assert blocks[3]['line_end'] == 10, blocks[3]
+
+
+def test_equations_carry_the_lines_they_own():
+    """An equation on its own lines inside an item answers for those lines."""
+    blocks = render.render_document(EQUATION_FIXTURE, aimed=True)['blocks']
+    assert aim_ranges(blocks[4]['html']) == [(12, 12), (14, 14)], blocks[4]
+
+
+def test_equations_stand_in_the_outline_as_they_were_written():
+    """A heading's equation is part of the text the outline gives for it."""
+    outline = render.render_document(EQUATION_FIXTURE)['outline']
+    assert outline[0]['text'] == 'The role of $m_1$', outline
+
+
+def test_dollars_that_hold_no_equation_stay_as_they_are():
+    """Prices, shell variables, code and escaped dollars stay plain text.
+
+    The first four were put to GitHub, which draws none of them as equations.
+    """
+    for text in (
+        'It costs $5 and then $10 more.',
+        'from $5-$10 today',
+        'Set $HOME/bin:$PATH first.',
+        'a $ x $ b',
+        '`$x$`',
+        r'\$x\$',
+        '$$ opened and never closed',
+    ):
+        html = render.render_blocks(text)[0]['html']
+        assert 'math' not in html, (text, html)
 
 
 def test_footnotes_are_collected_and_name_their_source():

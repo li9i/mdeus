@@ -14,9 +14,10 @@ a served reading and a printed copy answer for the same file in different ways.
 
 What is rendered is the markdown GitHub renders, so a document reads here the
 way it reads there: tables, strikethrough, task lists, footnotes, bare
-addresses, emoji shortcodes and the five callouts. Four of those come from the
-parser and its plugins. The callouts are GitHub's own and no plugin draws them,
-so they are put together below.
+addresses, emoji shortcodes, equations and the five callouts. The callouts are
+GitHub's own and no plugin draws them, so they are put together below. The
+equations are found below too, and written out as the LaTeX they are, dollars
+and all. Drawing them is left to whoever draws the page.
 
 Two versions of a document can also be drawn as one comparison, the words that
 went and the words that came each marked in the block they belong to.
@@ -55,6 +56,14 @@ ALERTS = {
 ALERT_MARKER = re.compile(r'\[!([a-zA-Z]+)\][ \t]*(?:\n|$)')
 CHECKBOX = 'task-list-item-checkbox'
 CHECKED = 'checked="checked"'
+DOLLARS = '$$'
+EQUATION = re.compile(
+    r'(?<![\w$])(\$\$?)(?!\$)((?:\\.|[^\\$])+)\1(?![\w$])', re.S
+)
+EQUATION_BLOCK = re.compile(
+    r'\$\$((?:\\.|(?!\n[ \t]*\n)[^\\$])+)\$\$[ \t]*(?:\n|$)', re.S
+)
+EQUATION_TAG = '<span class="math">'
 FULLY_QUALIFIED = STATUS['fully_qualified']
 GLUE_AFTER = '\ue000'
 GLUE_BEFORE = '\ue001'
@@ -67,7 +76,9 @@ HTML_SRC = re.compile(
     r"""(?<![\w-])(src\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""", re.I
 )
 LIKENESS = 0.5
-PARTS = ('code_block', 'fence', 'heading', 'hr', 'paragraph', 'tr')
+PARTS = (
+    'code_block', 'equation_block', 'fence', 'heading', 'hr', 'paragraph', 'tr'
+)
 PUNCTUATION = re.compile(r'(\W*)(.*?)(\W*)', re.S)
 SHORTCODE = re.compile(r':[a-z0-9_+-]+:')
 SVG_DATA = re.compile(r'data:image/svg\+xml;', re.I)
@@ -397,14 +408,17 @@ def diff_tokens(html):
 
     HTML with nothing in it, such as an empty cell, gives no words. lxml gives
     one empty word for it, which a comparison marks as an empty change.
+
+    An equation in a line of text is one word, however long it is.
     """
     tokens = []
-    for word in tokenize(html, include_hrefs=False):
+    for word in whole_equations(tokenize(html, include_hrefs=False)):
         if not (word or word.pre_tags):
             continue
         found = PUNCTUATION.fullmatch(unescape(word))
         parts = [token(escape(part)) for part in found.groups() if part]
-        if type(word) is not token or len(parts) < 2:
+        whole = type(word) is not token or EQUATION_TAG in word.pre_tags
+        if whole or len(parts) < 2:
             tokens.append(word)
             continue
         for before, after in zip(parts, parts[1:]):
@@ -476,6 +490,61 @@ def emojis(state):
                 child.content = SHORTCODE.sub(shortcode, child.content)
 
 
+def equation(state, silent):
+    """Read one equation in a line of text, between single or double dollars.
+
+    A dollar beside a letter or a digit on its outer side is a price or a shell
+    variable, and so is a single dollar with a space on its inner side.
+    """
+    found = EQUATION.match(state.src, state.pos)
+    if found is None:
+        return False
+    markup, source = found.groups()
+    if markup != DOLLARS and source != source.strip():
+        return False
+    if not silent:
+        token = state.push('equation', 'span', 0)
+        token.attrs = {'class': 'math'}
+        token.content = source
+        token.markup = markup
+    state.pos = found.end()
+    return True
+
+
+def equation_block(state, start, end, silent):
+    """Read one equation that stands on lines of its own, between double dollars.
+
+    Its lines are taken whole, so a line of it opening on a plus or a minus is
+    not read as an item of a list. A blank line inside it leaves it plain text.
+    """
+    opening = state.bMarks[start] + state.tShift[start]
+    if state.is_code_block(start) or not state.src.startswith(DOLLARS, opening):
+        return False
+    lines = state.getLines(start, end, state.sCount[start], False)
+    found = EQUATION_BLOCK.match(lines)
+    if found is None:
+        return False
+    if silent:
+        return True
+    state.line = start + len(found.group().splitlines())
+    token = state.push('equation_block', 'p', 0)
+    token.attrs = {'class': 'math'}
+    token.content = found.group(1)
+    token.map = [start, state.line]
+    token.markup = DOLLARS
+    return True
+
+
+def equation_html(renderer, tokens, index, options, env):
+    """Return one equation as its own source, dollars and all."""
+    token = tokens[index]
+    ending = '\n' if token.type == 'equation_block' else ''
+    return (
+        f'<{token.tag}{renderer.renderAttrs(token)}>'
+        f'{escape(written(token), quote=False)}</{token.tag}>{ending}'
+    )
+
+
 def heading_outline(root):
     """Return every heading as its text, level and source line, in document order."""
     return [
@@ -492,9 +561,9 @@ def heading_outline(root):
 def heading_text(node):
     """Return a heading's text with its inline markers dropped."""
     return ''.join(
-        child.content
+        written(child) if child.type == 'equation' else child.content
         for child in node.children[0].walk()
-        if child.type in ('text', 'code_inline')
+        if child.type in ('text', 'code_inline', 'equation')
     ).strip()
 
 
@@ -617,6 +686,15 @@ def render_document(source, aimed=False, image_src=None, tickable=False):
         .use(tasklists_plugin)
     )
     md.inline.ruler.at('image', drawn_image)
+    md.inline.ruler.before('escape', 'equation', equation)
+    md.block.ruler.before(
+        'fence',
+        'equation_block',
+        equation_block,
+        {'alt': ['paragraph', 'reference', 'blockquote', 'list']},
+    )
+    md.add_render_rule('equation', equation_html)
+    md.add_render_rule('equation_block', equation_html)
     md.core.ruler.after('block', 'alerts', alerts)
     md.core.ruler.push('emoji', emojis)
     if tickable:
@@ -709,6 +787,30 @@ def ticks(state):
         for child in token.children or ():
             if child.type == 'html_inline' and CHECKBOX in child.content and line:
                 child.content = checkbox(line, CHECKED in child.content)
+
+
+def whole_equations(words):
+    """Yield the words lxml cut some HTML into, each equation in a line as one.
+
+    lxml cuts an equation at its spaces. A change that ran from the last word
+    of one into the text after it would then draw that text as part of the
+    equation.
+    """
+    parts = []
+    for word in words:
+        if not parts and EQUATION_TAG not in word.pre_tags:
+            yield word
+            continue
+        parts.append(word)
+        if word.post_tags:
+            text = ''.join(part + part.trailing_whitespace for part in parts)
+            yield token(text, parts[0].pre_tags, word.post_tags)
+            parts = []
+
+
+def written(equation):
+    """Return an equation as the document wrote it, between its dollars."""
+    return f'{equation.markup}{equation.content}{equation.markup}'
 
 
 def www_address(linkify, text, position):

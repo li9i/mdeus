@@ -247,9 +247,27 @@
   overflow-x: auto;
 }
 
-.doc mark.highlight {
+.doc mark.highlight,
+.doc .math:has(mark.highlight) .math-drawn {
   background: #fff176;
   color: #000;
+}
+
+.doc .math {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.doc .diff ins .math-drawn,
+.doc .diff del .math-drawn {
+  background: inherit;
+}
+
+.doc .math .katex-display {
+  background: inherit;
+  margin: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .browser .diff ins,

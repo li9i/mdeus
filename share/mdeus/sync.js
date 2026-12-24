@@ -3,6 +3,7 @@
 const AIMS = '.aim, .block';
 const CURSOR_MS = 200;
 const DEFAULT_SHARE = 0.25;
+const DRAWN = '.math-drawn';
 const FLASH_MS = 1000;
 const KEYWORD = '[\\p{L}\\p{N}_]';
 const WORD = 'mdeus-word';
@@ -172,6 +173,9 @@ async function pollCursor() {
 function* rangesOf(pattern, mark) {
   const walker = document.createTreeWalker(mark, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
+    if (walker.currentNode.parentElement.closest(DRAWN)) {
+      continue;
+    }
     for (const found of walker.currentNode.data.matchAll(pattern)) {
       const range = document.createRange();
       range.setStart(walker.currentNode, found.index);
@@ -206,6 +210,11 @@ function span(mark) {
 }
 
 function wordAt(clicked, aim) {
+  const drawn = clicked.startContainer.parentElement?.closest(DRAWN);
+  if (drawn) {
+    const written = new RegExp(`${KEYWORD}+`, 'gu');
+    return rangesOf(written, drawn.parentElement).next().value || clicked;
+  }
   if (new RegExp(KEYWORD, 'u').test(clicked.toString())) {
     return clicked;
   }

@@ -4,11 +4,13 @@ const AIM_KEY = 'mdeus:aim';
 const CONTENTS_MINIMUM = 3;
 const COPIED_MS = 1500;
 const DIAGRAM = 'pre > code.language-mermaid:not(.diff *)';
+const DOLLARS = '$$';
+const EQUATION = '.math';
 const GLIDE_MS_PER_LINE = 30;
 const GLIDES = { j: 1, k: -1 };
 const HEADINGS = 'h1, h2, h3, h4, h5, h6';
 const HIGHLIGHT_KEY = 'h';
-const HIGHLIGHT_SKIPPED = 'button, svg, .diagram';
+const HIGHLIGHT_SKIPPED = 'button, svg, .diagram, .math-drawn';
 const KEY_GROUPS = [
   [
     'Move',
@@ -488,11 +490,37 @@ function drawDocument() {
     return id;
   });
   drawDiagrams();
+  drawEquations();
   drawCopyButtons();
   drawHeadingLinks(headings);
   drawTableBlocks();
   applyFolds();
   applyHighlights();
+}
+
+function drawEquations() {
+  if (!window.katex) {
+    return;
+  }
+  docNode.querySelectorAll(EQUATION).forEach((equation) => {
+    const written = equation.textContent.trim();
+    const holder = equation.querySelector('ins, del') || equation;
+    if (holder.textContent.trim() !== written) {
+      return;
+    }
+    const displayMode = written.startsWith(DOLLARS);
+    const dollars = displayMode ? DOLLARS.length : 1;
+    const source = document.createElement('span');
+    source.hidden = true;
+    source.append(...holder.childNodes);
+    const drawn = document.createElement('span');
+    drawn.className = 'math-drawn';
+    katex.render(written.slice(dollars, -dollars), drawn, {
+      displayMode,
+      throwOnError: false,
+    });
+    holder.append(source, drawn);
+  });
 }
 
 function drawHeadingLinks(headings) {

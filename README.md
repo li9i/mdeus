@@ -73,7 +73,7 @@ Everything else is the standard library. Nothing is fetched at runtime except th
 
 [MIT](LICENSE), with one exception. The application icon under `share/icons` was cut from Buuf by Paul Davey, which is Creative Commons Attribution-NonCommercial-ShareAlike, so those two PNG files carry that licence instead and may not be used commercially. Nothing depends on them: delete them, or put your own image there, and everything left is MIT.
 
-The stylesheet embeds seven of GitHub's Octicons, which are MIT too. `share/mdeus/mermaid.min.js` is mermaid's own script, MIT as well, and carries DOMPurify inside it, which is Apache 2.0 or MPL 2.0 at your choice. [NOTICE](NOTICE) carries their notices and the full detail on all three.
+The stylesheet embeds seven of GitHub's Octicons, which are MIT too. `share/mdeus/mermaid.min.js` is mermaid's own script, MIT as well, and carries DOMPurify inside it, which is Apache 2.0 or MPL 2.0 at your choice. `share/mdeus/katex` holds KaTeX, which is MIT, and its fonts, which are under the SIL Open Font License 1.1. [NOTICE](NOTICE) carries their notices and the full detail on all four.
 
 ## Disclaimer
 
