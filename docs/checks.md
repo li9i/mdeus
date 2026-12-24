@@ -152,7 +152,7 @@ Run all of it after touching anything to do with the browser, the windows or vim
 
 ### Equations
 
-92. Open a document holding `$x_1$` in a sentence, in a heading, in a list and in a table, and `$$\frac{a}{b}$$` on a line of its own. Each is drawn as mathematics in every one of the five themes, and the last stands in the middle of the page. Under `Mono headings` the letters of the equation in the heading keep the case they were written in. `It costs $5 and then $10 more` stays as it is written.
+92. Open a document holding `$x_1$` in a sentence, in a heading, in a list and in a table, and `$$\frac{a}{b}$$` on a line of its own. Each is drawn as mathematics in every one of the five themes, and the last stands in the middle of the page with no part of it cut off at the top or the bottom. Under `Mono headings` the letters of the equation in the heading keep the case they were written in. `It costs $5 and then $10 more` stays as it is written.
 93. Open it with no network. Every equation is drawn the same.
 94. Write an equation much wider than the page. It scrolls inside its own box and the page itself does not scroll sideways.
 95. Break an equation in vim, `$\frac{a$` will do, and save. Its source shows in red, and hovering it says what is wrong. Mend it and save, and it is drawn again.
